@@ -16,6 +16,8 @@ const SIDE := 16.0  # the edge of the lawn is that far outside the area at most
 const FADE := 48.0  # where a village goes on beyond the view, it fades into the paper
 const SHADOW_FADE := 22.0  # and so do shadows that fall beside the lawn on the right
 const HEADROOM := 120.0  # above the area, for roofs and for whoever jumps in front of them
+const SMALLEST_AREA := Vector2(200, 200)  # in less there is no village to see
+const ASIDE := Vector2(0.42, -0.33)  # in cells: where the flag makes way for a robot, at the back of the board
 
 ## The part of this control for the village. Roofs and treetops stand up to StageLayout.ROOF_OVER above it.
 var area := Rect2(0, 0, 905, 560):
@@ -37,7 +39,8 @@ var _map: int
 var _robots: Array[RobotView] = []  # those of earlier maps stay, out of sight
 var _robot_count: int
 var _items: Dictionary = {}  # Vector2i -> Toy, what lies on the boards
-var _trail: Array[Dictionary] = []  # {"from", "to"}, the oldest first
+var _trail: Array[Dictionary] = []  # {"from", "to", "came"}, the oldest first
+var _entered: Dictionary = {}  # Vector2i -> the direction in which a robot came to this cell
 var _waiting: bool = false  # for the layout at the end of this frame
 var _shift: float  # of the view over a wide village, 0 at the left end
 
@@ -50,6 +53,7 @@ var _ring := Ring.new()
 var _tracks := Tracks.new()
 var _things := Node2D.new()  # all that stands up; what is lower on the screen covers what is higher
 var _props: Array[Toy] = []
+var _flags: Array[Toy] = []  # those of _props on the goals
 var _names := Node2D.new()  # of the robots, over the arrow of a robot in front
 var _flying := Node2D.new()
 var _fades: Array[TextureRect] = []  # left and right
@@ -122,6 +126,7 @@ func sync(world: GridWorld) -> void:
 		var here := i < _robot_count
 		_robots[i].visible = here
 		_robots[i].place(world.robots[i] if here else Vector2i.ZERO, world.dirs[i] if here else 0)
+	_make_way()
 	_follow()
 
 
@@ -150,7 +155,8 @@ func collect(cell: Vector2i) -> void:
 
 ## Wheel tracks from cell to cell. Call it when the robot sets off: they come out from under it.
 func trail(from: Vector2i, to: Vector2i) -> void:
-	_trail.append({"from": from, "to": to})
+	_trail.append({"from": from, "to": to, "came": _entered.get(from, Vector2i.ZERO)})
+	_entered[to] = to - from
 	if _trail.size() > TRAIL_SHADES.size():
 		_trail.pop_front()
 	_show_trail()
@@ -158,6 +164,7 @@ func trail(from: Vector2i, to: Vector2i) -> void:
 
 func clear_trail() -> void:
 	_trail.clear()
+	_entered.clear()
 	_show_trail()
 
 
@@ -165,7 +172,7 @@ func clear_trail() -> void:
 func trails() -> Array:
 	var out: Array = []
 	for i in _trail.size():
-		out.append(_trail[i].merged({"alpha": TRAIL_SHADES[TRAIL_SHADES.size() - _trail.size() + i]}))
+		out.append({"from": _trail[i]["from"], "to": _trail[i]["to"], "alpha": TRAIL_SHADES[TRAIL_SHADES.size() - _trail.size() + i]})
 	return out
 
 
@@ -203,11 +210,14 @@ func _lay_out_if_waiting() -> void:
 ## Puts everything where it belongs in `area`. What was picked and where the robots are stays as it is.
 func _lay_out() -> void:
 	_waiting = false
-	plan = StageLayout.plan(_rows, Levels.chapter_of(_level), _level, _map, area)
+	# Too small, everything still has a place, but it is out of sight and the lawn is not painted.
+	_frame.visible = area.size.x >= SMALLEST_AREA.x and area.size.y >= SMALLEST_AREA.y
+	plan = StageLayout.plan(_rows, Levels.chapter_of(_level), _level, _map, Rect2(area.position, area.size.max(SMALLEST_AREA)))
 	var pixels := 1.0
 	if is_inside_tree():
 		pixels = maxf(get_viewport().get_final_transform().get_scale().x, 0.5)  # 0 in a minimized window
-	_lawn.paint(plan, area, pixels)
+	if _frame.visible:
+		_lawn.paint(plan, area, pixels)
 	_ground.position = _lawn.rect.position
 	_ground.scale = Vector2.ONE / pixels
 	_boards.plan = plan
@@ -218,6 +228,8 @@ func _lay_out() -> void:
 	_place_props()
 	for toy: Toy in _items.values():
 		toy.stand(plan)
+	for toy: Toy in _flying.get_children():
+		toy.fit(plan)
 	villager.cell_size = plan["cell"]
 	villager.position = StageLayout.point(plan, plan["villager"], 0.0)
 	villager.refresh()
@@ -231,6 +243,7 @@ func _lay_out() -> void:
 	for i in 2:
 		_fades[i].size = Vector2(fade, _frame.size.y)
 		_fades[i].position.x = i * (_frame.size.x - fade)
+	_make_way()
 	_follow()
 	queue_redraw()
 
@@ -239,6 +252,7 @@ func _place_props() -> void:
 	for toy in _props:
 		toy.free()
 	_props.clear()
+	_flags.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = plan["seed"]
 	for prop: Dictionary in plan["props"]:
@@ -249,13 +263,14 @@ func _place_props() -> void:
 		var grass := _add_prop("", plan["villager"] + Vector2(0, 0.02), 1.0)
 		grass.grass = [Vector3(-0.17, 0.18, 0), Vector3(0.12, 0.2, 0)]
 	for goal in _ring.goals:
-		_add_prop("flag", goal, 1.0, StageLayout.TILE_TOP)
+		_flags.append(_add_prop("flag", goal, 1.0, StageLayout.TILE_TOP))
 
 
 func _add_prop(picture: String, at: Vector2, size_: float, height: float = 0.0) -> Toy:
 	var toy := Toy.new(picture, at, height, size_)
 	_props.append(toy)
 	_add_toy(toy)
+	toy.lie_on(_lawn)
 	return toy
 
 
@@ -275,6 +290,8 @@ func _dress_robots() -> void:
 
 func _show_trail() -> void:
 	_tracks.trail = trails()
+	for i in _trail.size():
+		_tracks.trail[i]["came"] = _trail[i]["came"]
 	_tracks.queue_redraw()
 
 
@@ -290,8 +307,22 @@ func _nearest_robot(cell: Vector2i) -> RobotView:
 
 
 func _process(_delta: float) -> void:
-	if not plan.is_empty() and plan["follow"]:
+	if plan.is_empty():
+		return
+	_make_way()
+	if plan["follow"]:
 		_follow()
+
+
+## A robot on a goal would hide the flag. The nearer it comes, the farther the flag glides aside, and back again
+## when the robot leaves. The ring stays.
+func _make_way() -> void:
+	for flag in _flags:
+		var home := StageLayout.point(plan, flag.at, flag.height)
+		var nearest := 1.0
+		for one: RobotView in _robots.slice(0, _robot_count):
+			nearest = minf(nearest, ((one.position - home) / Vector2(1.0, StageLayout.TILT)).length() / plan["cell"])
+		flag.move(home + ASIDE * Vector2(1.0, StageLayout.TILT) * plan["cell"] * smoothstep(1.0, 0.4, nearest))
 
 
 ## Keeps the robot of a wide village in the middle, except at the ends.
@@ -334,6 +365,7 @@ class Toy:
 	var grass: Array[Vector3] = []  # x and y from the foot in cells of the screen, and which tuft
 
 	var _cell: float
+	var _corner: Vector2  # of the lawn
 	var _texture: Texture2D
 
 	static var _tufts: Array[Texture2D] = []
@@ -347,9 +379,28 @@ class Toy:
 			_texture = Sprites.texture(picture)
 
 	func stand(plan: Dictionary) -> void:
-		_cell = plan["cell"]
 		position = StageLayout.point(plan, at, height)
+		fit(plan)
+
+	## The size alone.
+	func fit(plan: Dictionary) -> void:
+		_cell = plan["cell"]
 		queue_redraw()
+
+	func move(to: Vector2) -> void:
+		if position != to:
+			position = to
+			material.set_shader_parameter("foot", position - _corner)
+
+	## Its shadow is fainter where there is no lawn.
+	func lie_on(lawn: Lawn) -> void:
+		_corner = lawn.rect.position
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://scripts/stage/prop.gdshader")
+		paint.set_shader_parameter("lawn", lawn.get_texture())
+		paint.set_shader_parameter("foot", position - _corner)
+		paint.set_shader_parameter("lawn_size", lawn.rect.size)
+		material = paint
 
 	## Along the front of what stands on the lawn, but not before a door. A lamp is too thin to hide its foot.
 	func grow_grass(rng: RandomNumberGenerator) -> void:
@@ -489,18 +540,14 @@ class Tracks:
 	const FAR := 0.476  # from the middle of a board to its edge
 
 	var plan: Dictionary
-	var trail: Array = []  # Stage.trails()
+	var trail: Array = []  # Stage.trails(), each with "came": the direction in which the robot had come to "from"
 
 	func _draw() -> void:
 		for i in trail.size():
 			var from: Vector2i = trail[i]["from"]
-			var came := Vector2i.ZERO
-			for k in i:
-				if trail[k]["to"] == from:
-					came = from - trail[k]["from"]
 			var cell: float = plan["cell"]
 			draw_set_transform(StageLayout.point(plan, Vector2(from) + Vector2(0, 0.06)), 0.0, Vector2(1.0, StageLayout.TILT))
-			for dot in dots(came, trail[i]["to"] - from):
+			for dot in dots(trail[i]["came"], trail[i]["to"] - from):
 				draw_circle(dot * cell, DOT * cell, Color(COLOR, trail[i]["alpha"]), true, -1.0, true)
 
 	## From the middle of a board, in cells on the ground: where a robot that came in one direction and left in

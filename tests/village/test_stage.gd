@@ -24,6 +24,7 @@ func run(t: SceneTree) -> void:
 	await test_robots(t, stage)
 	await test_follow(t, stage)
 	await test_new_area(t, stage)
+	await test_no_room(t, stage)
 	await test_unfinished_levels(t, stage)
 	stage.queue_free()
 	t.root.size = window
@@ -100,6 +101,21 @@ func test_goal(t: SceneTree, stage: Stage) -> void:
 	t._expect(flags.size() == 1 and flags[0].position == StageLayout.point(stage.plan, _world.goal), "stage: a flag on the goal")
 	t._expect(stage._ring.goals == _world.goals, "stage: a ring on the goal")
 
+	# A robot in the middle of the ring would hide the flag.
+	var flag: Stage.Toy = flags[0]
+	var robot := stage.robot(0)
+	var goal := Vector2(_world.goal)
+	robot.place(goal + Vector2.LEFT, 1)
+	stage._make_way()
+	t._expect(flag.position == StageLayout.point(stage.plan, goal), "stage: the flag stays while the robot is one cell away")
+	robot.place(goal, 1)
+	stage._make_way()
+	var aside := flag.position - StageLayout.point(stage.plan, goal)
+	var cell: float = stage.plan["cell"]
+	t._expect(aside.x > 0.4 * cell and aside.y < 0.0, "stage: the flag goes aside for a robot, and behind it -> %s" % [aside / cell])
+	stage.reset(_world)
+	t._expect(flag.position == StageLayout.point(stage.plan, goal), "stage: and is back when the robot is gone")
+
 
 func test_trail(t: SceneTree, stage: Stage) -> void:
 	_open(stage, 24)
@@ -116,6 +132,21 @@ func test_trail(t: SceneTree, stage: Stage) -> void:
 	stage.clear_trail()
 	t._expect(stage.trails().is_empty(), "stage: clear_trail()")
 
+	# Which way the robot came decides the shape of a track, also when the track before it is gone.
+	for step: Array in [[1, 1, 2, 1], [2, 1, 2, 2], [2, 2, 2, 3], [2, 3, 3, 3]]:
+		stage.trail(Vector2i(step[0], step[1]), Vector2i(step[2], step[3]))
+	t._expect(_came(stage) == [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.DOWN], "stage: a corner stays a corner -> %s" % [_came(stage)])
+	stage.clear_trail()
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	for x in [5, 6, 7]:  # another robot
+		stage.trail(Vector2i(x, 3), Vector2i(x + 1, 3))
+	stage.trail(Vector2i(2, 1), Vector2i(2, 2))
+	t._expect(_came(stage) == [Vector2i.RIGHT, Vector2i.RIGHT, Vector2i.RIGHT], "stage: every robot has its own way -> %s" % [_came(stage)])
+	stage.clear_trail()
+	stage.trail(Vector2i(2, 1), Vector2i(2, 2))
+	t._expect(_came(stage) == [Vector2i.ZERO], "stage: after clear_trail() it starts anew -> %s" % [_came(stage)])
+	stage.clear_trail()
+
 	# The dots stay on the board: the gap is 0.45 of a cell or less, the neighbor starts at 0.5.
 	for path: Array in [[Vector2i.RIGHT, Vector2i.RIGHT], [Vector2i.RIGHT, Vector2i.UP], [Vector2i.UP, Vector2i.LEFT],
 			[Vector2i.DOWN, Vector2i.UP], [Vector2i.ZERO, Vector2i.DOWN]]:
@@ -124,6 +155,10 @@ func test_trail(t: SceneTree, stage: Stage) -> void:
 		for dot in dots:
 			far = maxf(far, maxf(absf(dot.x), absf(dot.y)))
 		t._expect(dots.size() >= 8 and far < 0.45, "stage: tracks %s stay on the board -> %.2f, %d dots" % [path, far, dots.size()])
+
+
+func _came(stage: Stage) -> Array:
+	return stage._tracks.trail.map(func(track: Dictionary) -> Variant: return track.get("came"))
 
 
 func test_again(t: SceneTree, stage: Stage) -> void:
@@ -144,7 +179,7 @@ func test_lawn(t: SceneTree, stage: Stage) -> void:
 	t._expect(lawn.paint_count == painted, "stage: reset() and sync() do not paint the lawn again")
 	t._expect(lawn.rect.encloses(AREA), "stage: the lawn fills the area -> %s" % lawn.rect)
 	t._expect(lawn.size == Vector2i(lawn.rect.size), "stage: a pixel of the lawn is a pixel of the screen -> %s" % lawn.size)
-	t._expect(lawn.render_target_update_mode != SubViewport.UPDATE_ALWAYS, "stage: the lawn is painted once")
+	t._expect(lawn.render_target_update_mode == SubViewport.UPDATE_ONCE, "stage: the lawn is painted once")
 	lawn.paint(stage.plan, AREA, 1.5)
 	t._expect(absf(lawn.size.x - lawn.rect.size.x * 1.5) <= 1.0, "stage: a sharper lawn on a bigger screen -> %s" % lawn.size)
 
@@ -211,6 +246,7 @@ func test_follow(t: SceneTree, stage: Stage) -> void:
 func test_new_area(t: SceneTree, stage: Stage) -> void:
 	_open(stage, 24)
 	stage.collect(Vector2i(2, 1))
+	var in_air: Stage.Toy = stage._flying.get_child(-1)
 	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
 	stage.robot(0).place(Vector2(2, 1), 1)
 	var painted := stage._lawn.paint_count
@@ -219,6 +255,7 @@ func test_new_area(t: SceneTree, stage: Stage) -> void:
 	stage.area = bigger
 	await t.process_frame
 	await t.process_frame
+	t._expect(is_instance_valid(in_air) and in_air._cell == stage.plan["cell"], "stage: a thing in the air gets the new size")
 	t._expect(stage._lawn.paint_count == painted + 1 and stage._lawn.rect.encloses(bigger), "stage: a new window size paints the lawn once")
 	t._expect(stage._items.size() == 5 and stage.trails().size() == 1, "stage: and keeps what was picked and the tracks")
 	var right := true
@@ -239,6 +276,33 @@ func test_new_area(t: SceneTree, stage: Stage) -> void:
 	t._expect(absf(stage._lawn.size.x - stage._lawn.rect.size.x * 1.2) <= 1.0 and absf(stage._ground.scale.x * 1.2 - 1.0) < 0.001,
 			"stage: a bigger window gets a sharper lawn -> %s" % stage._lawn.size)
 	t.root.size = Vector2i(1600, 900)
+	await t.process_frame
+
+
+## A window can be so small that nothing is left for the village.
+func test_no_room(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	var painted := stage._lawn.paint_count
+	for size: Vector2 in [Vector2.ZERO, Vector2(10, 10), Vector2(-50, 560), Vector2(905, 60)]:
+		stage.area = Rect2(AREA.position, size)
+		await t.process_frame
+		await t.process_frame
+		t._expect(stage._lawn.paint_count == painted and not stage._frame.visible, "stage: no village in %s" % size)
+	_open(stage, 3)
+	stage.robot(0).move_to(stage.robot(0).cell + Vector2.RIGHT, 0.05)
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	await _wait(t, 0.1)
+	t._expect(stage._lawn.paint_count == painted and stage._items.size() == _world.apple_total, "stage: a map opens out of sight")
+	stage.area = AREA
+	await t.process_frame
+	await t.process_frame
+	t._expect(stage._lawn.paint_count == painted + 1 and stage._frame.visible and stage._lawn.rect.encloses(AREA)
+			and stage.robot(0).position == StageLayout.point(stage.plan, stage.robot(0).cell), "stage: and is there when there is room")
+	stage.area = Rect2(AREA.position, Stage.SMALLEST_AREA)
+	await t.process_frame
+	await t.process_frame
+	t._expect(stage._lawn.paint_count == painted + 2 and stage._frame.visible, "stage: the smallest village")
+	stage.area = AREA
 	await t.process_frame
 
 

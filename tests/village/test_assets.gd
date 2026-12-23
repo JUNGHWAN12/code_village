@@ -14,6 +14,7 @@ func run(t: SceneTree) -> void:
 	test_pictures(t, index)
 	test_masks(t, index)
 	test_directions(t)
+	test_flag(t, index)
 	test_no_private_paths(t)
 	test_sprites(t, index)
 
@@ -152,6 +153,25 @@ func _text_files(folder: String) -> Array[String]:
 		if name != "__pycache__":
 			files.append_array(_text_files(folder.path_join(name)))
 	return files
+
+
+## The goal ring lies around the foot of the flag, so the white base must be in its middle, as one sees it.
+func test_flag(t: SceneTree, index: Dictionary) -> void:
+	var image := _image("flag")
+	var foot := Vector2(index["flag"]["foot"][0], index["flag"]["foot"][1])
+	var base := Rect2()  # the widest rows of the lower quarter
+	for y in range(image.get_height() * 3 / 4, image.get_height()):
+		var row := Rect2()
+		for x in image.get_width():
+			if image.get_pixel(x, y).a > 0.9:  # no shadow is that dark
+				row = Rect2(x, y, 1, 1) if not row.has_area() else row.expand(Vector2(x + 1, y + 1))
+		if row.size.x > base.size.x + 1.0:
+			base = row
+		elif row.size.x >= base.size.x - 1.0 and row.has_area():
+			base = base.merge(row)
+	var off: Vector2 = (base.get_center() - foot) * 84.0 / index["flag"]["cell"]
+	t._expect(base.size.x > 50.0 and absf(off.x) < 2.0 and absf(off.y) < 2.0,
+			"assets: the flag's base is in the middle of its cell -> %s px off, %s" % [off, base])
 
 
 func test_no_private_paths(t: SceneTree) -> void:

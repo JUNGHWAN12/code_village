@@ -2,12 +2,13 @@ shader_type canvas_item;
 // Colors the paint of a toy, and parts the toy from the shadow in the same picture: the toy can hop
 // and lean while its shadow stays on the ground. Lay the TOY over the SHADOW and the picture is whole again.
 
+#include "res://scripts/stage/shadow.gdshaderinc"
+
 // As Sprites.Part.
 const int WHOLE = 0;
 const int TOY = 1;
 const int SHADOW = 2;
 
-const vec3 SHADOW_COLOR = vec3(34.0, 38.0, 38.0) / 255.0;  // as in art/ink.py
 const float DEEPEST = 0.42;  // right under a toy
 // In pixels of the picture:
 const float AROUND = 7.0;  // more than the width of the pencil line
@@ -18,12 +19,6 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform int part = 0;  // WHOLE, TOY or SHADOW
 uniform float strength = 1.0;  // of the shadow
 uniform float ground = 0.7;  // where the toy stands in the picture, 0 to 1 from the top
-
-// 1 where the picture holds nothing but shadow: no toy and no pencil line.
-float only_shadow(vec4 pixel) {
-	vec3 off = abs(pixel.rgb - SHADOW_COLOR);
-	return max(1.0 - smoothstep(0.012, 0.03, max(off.r, max(off.g, off.b))), 1.0 - step(0.01, pixel.a));
-}
 
 void fragment() {
 	vec4 base = texture(TEXTURE, UV);

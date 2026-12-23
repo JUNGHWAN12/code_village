@@ -340,7 +340,8 @@ def tile(seed):
 
 
 def flag(lean=16):
-    with group((-0.16, 0.04, 0), lean=lean):
+    """The middle of the white base, as the camera sees it, lands on the foot: the goal ring goes round it."""
+    with group((0, -0.031, 0), lean=lean):
         cyl(0.155, 0.06, (0, 0, 0.03), paint("cream"), 0.018)
         cyl(0.105, 0.05, (0, 0, 0.08), paint("violet"), 0.016)
         cyl(0.030, 1.10, (0, 0, 0.60), wood(axis="Z"), 0.004)
