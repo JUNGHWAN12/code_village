@@ -38,8 +38,11 @@ const CARD_KIND: Dictionary = {
 ## Makes lines break between words. Plain "ko" may break inside a Korean word.
 const LANGUAGE: String = "ko@lw=phrase"
 const BODY_SIZE: int = 18
+const LINE_WIDTH: float = 540.0  # of a request
 ## Between the lines of a text block: 28 px from line to line at 18 px.
 const LINE_GAP: int = 5
+const NO_BREAK_SPACE := "\u00a0"
+const WORD_JOINER := "\u2060"  # has no width; no line break here
 
 const FOLDER: String = "res://fonts/"
 const ROLE_FILES: Dictionary = {
@@ -171,9 +174,11 @@ static func sketch(on: CanvasItem, rect: Rect2, fill: Color, thin: bool, seed_va
 
 ## Level texts as rich text: every highlight color becomes the one yellow marker, and code gets
 ## the code font. A text without [code] tags has its code found by itself. Any other bracket is a letter.
-static func rich(text: String) -> String:
+## Code that fits on a line of this width is not broken: for another width or size than that of a request,
+## say so here and in line_count(). plain() gives the letters back as they were.
+static func rich(text: String, width: float = LINE_WIDTH, size: int = BODY_SIZE) -> String:
 	var out := ""
-	for part in _parts(text):
+	for part in _whole(_parts(text), width, size):
 		var written: String = part["text"].replace("[", "[lb]")
 		if part["code"]:
 			written = "[code]%s[/code]" % written
@@ -183,18 +188,33 @@ static func rich(text: String) -> String:
 	return out
 
 
+## Text out of a rich() block, as it was written: without what keeps code together.
+static func plain(text: String) -> String:
+	return text.replace(NO_BREAK_SPACE, " ").replace(WORD_JOINER, "")
+
+
 ## How many lines a level text takes in a label() of this width.
 static func line_count(text: String, width: float, size: int) -> int:
 	var block := TextParagraph.new()
 	block.width = width
 	block.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE \
 			| TextServer.BREAK_TRIM_START_EDGE_SPACES | TextServer.BREAK_TRIM_END_EDGE_SPACES
-	for part in _parts(text):
+	for part in _whole(_parts(text), width, size):
 		if part["code"]:
 			block.add_string(part["text"], font("code"), _code_size(size), LANGUAGE)
 		else:
 			block.add_string(part["text"], font("body"), size, LANGUAGE)
 	return block.get_line_count()
+
+
+## The same parts, with code that fits on one line written so that no line can break in it.
+static func _whole(parts: Array[Dictionary], width: float, size: int) -> Array[Dictionary]:
+	var marks := RegEx.create_from_string("([-/!?)\\]}])(?=.)")  # a line may also break behind these
+	for part in parts:
+		var code: String = part["text"]
+		if part["code"] and font("code").get_string_size(code, HORIZONTAL_ALIGNMENT_LEFT, -1, _code_size(size)).x <= width:
+			part["text"] = marks.sub(code, "$1" + WORD_JOINER, true).replace(" ", NO_BREAK_SPACE)
+	return parts
 
 
 ## WCAG contrast ratio, 1 to 21.

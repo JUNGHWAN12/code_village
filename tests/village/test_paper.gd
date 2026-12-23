@@ -23,6 +23,7 @@ func run(t: SceneTree) -> void:
 	test_code_in_plain_text(t)
 	test_line_counts(t)
 	await test_label_lines(t)
+	await test_code_stays_together(t)
 	test_contrast(t)
 	test_title_letters(t)
 	test_no_blank_letters(t)
@@ -61,7 +62,7 @@ func test_rich(t: SceneTree) -> void:
 	for i in Levels.ALL.size():
 		for text in _texts(i):
 			label.text = Paper.rich(text)
-			if label.get_parsed_text() != tags.sub(text, "", true):
+			if Paper.plain(label.get_parsed_text()) != tags.sub(text, "", true):
 				wrong.append(Levels.number(i))
 	label.free()
 	t._expect(wrong.is_empty(), "rich: no letter of a request or hint gets lost %s" % [wrong])
@@ -70,7 +71,7 @@ func test_rich(t: SceneTree) -> void:
 ## The runs that get the code font, tags of the marker taken out.
 func _runs(text: String) -> Array:
 	return RegEx.create_from_string("\\[code\\](.*?)\\[/code\\]").search_all(Paper.rich(text)).map(
-			func(m: RegExMatch) -> String: return m.get_string(1).replace("[lb]", "["))
+			func(m: RegExMatch) -> String: return Paper.plain(m.get_string(1).replace("[lb]", "[")))
 
 
 func test_code_in_plain_text(t: SceneTree) -> void:
@@ -97,7 +98,7 @@ func test_code_in_plain_text(t: SceneTree) -> void:
 	for text in cases:
 		t._expect(_runs(text) == cases[text], "code: %s -> %s" % [text, _runs(text)])
 	var marked := Paper.rich("위치로 가는 [color=#9fd4ff]go(tx, ty)[/color] 함수")
-	t._expect(marked == "위치로 가는 [bgcolor=#FBDF86][code]go(tx, ty)[/code][/bgcolor] 함수", "code: inside a color tag -> %s" % marked)
+	t._expect(Paper.plain(marked) == "위치로 가는 [bgcolor=#FBDF86][code]go(tx, ty)[/code][/bgcolor] 함수", "code: inside a color tag -> %s" % marked)
 	# 20 code letters of 17 px are 170 wide; in the body font the same letters are not.
 	t._expect(Paper.line_count("report(countcountco)", 170, SIZE) == 1 and Paper.line_count("가 report(countcountc)", 170, SIZE) == 2,
 			"code: line_count() measures the code font")
@@ -155,6 +156,36 @@ func test_label_lines(t: SceneTree) -> void:
 				wrong.append(Levels.number(i))
 	label.free()
 	t._expect(wrong.is_empty(), "lines: the text block has as many %s" % [wrong])
+
+
+## Code that fits on one line is not cut in two.
+func test_code_stays_together(t: SceneTree) -> void:
+	var code := RegEx.create_from_string("\\[code\\](.*?)\\[/code\\]")
+	var label := Paper.label(SIZE)
+	t.root.add_child(label)
+	label.size.x = WIDTH
+	await t.process_frame
+	var cut: Array = []
+	var long: Array = []
+	for i in Levels.ALL.size():
+		for text: String in _texts(i) + Dialogue.LEVELS[i]["intro"]:
+			label.text = Paper.rich(text)
+			var parsed := label.get_parsed_text()
+			var at := 0
+			for found in code.search_all(label.text):
+				var run := found.get_string(1).replace("[lb]", "[")
+				at = parsed.find(run, at)
+				if _code_width(Paper.plain(run)) > WIDTH:
+					long.append(Levels.number(i))
+					if run != Paper.plain(run):
+						cut.append(run)
+				elif label.get_character_line(at) != label.get_character_line(at + run.length() - 1):
+					cut.append("%d %s" % [Levels.number(i), run])
+				at += run.length()
+	label.free()
+	t._expect(cut.is_empty(), "code: stays on one line if it fits %s" % [cut])
+	t._expect(long.size() < 6, "code: too long for one line in %s" % [long])
+	t._expect(Paper.rich("a [code]b c[/code]", 10.0) == "a [code]b c[/code]", "code: breaks at its spaces where the line is too short")
 
 
 func test_contrast(t: SceneTree) -> void:

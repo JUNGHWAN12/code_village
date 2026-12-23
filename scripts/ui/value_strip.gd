@@ -3,7 +3,8 @@ extends Control
 ## What the robot remembers, written as Python does, with pictures of the crops above it. The whole log
 ## comes in its place: at a press, or by itself while there is nothing to remember.
 
-const HEIGHT := 84.0
+const HEIGHT := 104.0
+const WRITING := 84.0  # the part for lines of text; the pictures and their text reach further down, away from the lawn
 const LEFT := 120.0  # the title is left of it
 const BUTTON := Vector2(88, 46)
 const NAME_LETTERS := 12  # of a function in the title
@@ -24,7 +25,7 @@ const MARK_FADE := 0.5
 
 const THING_SIZE := 62.0  # width of the picture of a single thing
 const BOX_CELL := 78.0  # pixels for a cell of the box pictures
-const BOX_FOOT := 56.0  # the boxes stand right above the text
+const BOX_FOOT := 74.0  # the boxes stand right above the text
 const CARD_PAPER := Color("#F9E1A2")
 
 const LOG_SIZE := 17
@@ -44,6 +45,7 @@ var _seen: Dictionary = {}  # "scope name" -> its text when it was last on show
 var _changes: Dictionary = {}  # the same key -> number of the change, the newest is the biggest
 var _changed_at: Dictionary = {}  # the same key -> msec
 var _change: int = 0
+var _had_marks: bool = false  # in the frame before
 var _has_values: bool = false  # since clear()
 var _log_wanted: bool = false  # the player asked for the log
 
@@ -112,6 +114,7 @@ func show_values(state: Dictionary) -> void:
 			news = true
 		values.append({"name": name, "value": one["value"], "text": text, "key": key})
 	if not news and values.map(func(v: Dictionary) -> String: return v["key"]) == _values.map(func(v: Dictionary) -> String: return v["key"]):
+		_values = values  # what changed is too far back in a long value to be written, but the sheet shows it
 		return
 	_scope = scope
 	_values = values
@@ -262,11 +265,11 @@ func all_text() -> String:
 
 
 func _lay_out() -> void:
-	_title.size = Vector2(LEFT, HEIGHT)
+	_title.size = Vector2(LEFT, WRITING)
 	_button.position = Vector2(log_button_left(), 18)
 	_button.size = BUTTON
 	_history.position = Vector2(LEFT, 8)
-	_history.size = Vector2(log_button_left() - LEFT - 10, HEIGHT - 8)
+	_history.size = Vector2(log_button_left() - LEFT - 10, WRITING - 8)
 	_sheet.close()
 	_arrange()
 	_show_page()
@@ -321,15 +324,16 @@ func _shortened(one: Dictionary, items: int, letters: int) -> Dictionary:
 	return out
 
 
-## A value that is too long even alone.
+## A value that is too long even alone. The longer one of its name and its text gives way.
 func _cut_off(one: Dictionary) -> Dictionary:
 	var out := one.duplicate()
 	while true:
-		out["text"] = out["text"].substr(0, int(out["text"].length() * 0.8)) + "…"
 		_pieces = _flow([out], ALL_WIDTH)
-		if line_count() <= LINES:
-			return out
-		out["text"] = out["text"].trim_suffix("…")
+		var part := "name" if out["name"].length() > out["text"].length() else "text"
+		var left: String = out[part].trim_suffix("…")
+		if line_count() <= LINES or left.length() < 2:
+			break
+		out[part] = left.substr(0, int(left.length() * 0.8)) + "…"
 	return out
 
 
@@ -384,8 +388,8 @@ func _wide(text: String) -> float:
 
 func _line_top(line: int) -> float:
 	if not _things.is_empty():
-		return HEIGHT - LINE + 2
-	return (HEIGHT - line_count() * LINE) / 2.0 + line * LINE
+		return HEIGHT - LINE
+	return (WRITING - line_count() * LINE) / 2.0 + line * LINE
 
 
 # --- Things ---------------------------------------------------------------------
@@ -444,8 +448,10 @@ func _value_card(text: String) -> float:
 
 
 func _process(_delta: float) -> void:
-	if not shows_log() and not marked().is_empty():
+	var marks := not shows_log() and not marked().is_empty()
+	if marks or _had_marks:  # once more after the last one
 		queue_redraw()
+	_had_marks = marks
 
 
 ## 1 for a new value, then less, 0 after a while.
@@ -498,7 +504,7 @@ func _draw() -> void:
 			foot.x += _wide(part[0])
 		if piece["first"] and i > 0 and piece["x"] > 0.0:
 			var x: float = at.x - (GAP / 2.0 if _things.is_empty() else GAP_THINGS / 2.0)
-			var top := at.y + 4 if _things.is_empty() else 6.0
+			var top := at.y + 4 if _things.is_empty() else 12.0
 			draw_polyline([Vector2(x, top), Vector2(x - 0.8, (top + at.y + LINE) / 2.0), Vector2(x + 0.2, at.y + LINE - 4)], Color(Paper.PENCIL, 0.6), 1.4, true)
 
 
@@ -529,7 +535,7 @@ func _draw_thing(thing: Dictionary) -> void:
 	var scale_: float = THING_SIZE / info["w"]
 	var box: Rect2 = info["box"]
 	# The middle of the thing itself over the middle of its word.
-	var corner := Vector2(LEFT + thing["x"] - box.get_center().x * scale_, HEIGHT - 32 - box.end.y * scale_)
+	var corner := Vector2(LEFT + thing["x"] - box.get_center().x * scale_, BOX_FOOT - 4 - box.end.y * scale_)
 	draw_texture_rect(Sprites.kept(picture), Rect2(corner, Vector2(info["w"], info["h"]) * scale_), false)
 
 
@@ -549,7 +555,7 @@ func _draw_box(thing: Dictionary) -> void:
 	draw_string(font, label.position + Vector2(4, 15), thing["key"], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Paper.VALUE)
 	# The value on a card beside it.
 	var card := Rect2(0, 0, _value_card(thing["value"]), 27)
-	draw_set_transform(Vector2(LEFT + thing["x"] + 28, BOX_FOOT - 70), deg_to_rad(3.0))
+	draw_set_transform(Vector2(LEFT + thing["x"] + 28, BOX_FOOT - 69), deg_to_rad(3.0))
 	draw_rect(Rect2(card.position + Vector2(0.5, 1.5), card.size), Color(0.16, 0.2, 0.27, 0.3), true, -1.0, true)
 	draw_rect(card, CARD_PAPER, true, -1.0, true)
 	var value_wide := font.get_string_size(thing["value"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x

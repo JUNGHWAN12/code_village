@@ -10,7 +10,7 @@ const FACE := Rect2(0, 0, 116, 122)
 const TEXT_LEFT := 126.0
 const TEXT_LEFT_ALONE := 4.0  # without a picture of the villager
 const TEXT_TOP := 32.0
-const TEXT_WIDTH := 540.0
+const TEXT_WIDTH := Paper.LINE_WIDTH
 const LINE := 28.0
 const LINES := 4  # room for a message; more only for the request itself
 const TAG := 24.0
@@ -112,7 +112,7 @@ func speaker() -> String:
 
 
 func shown_text() -> String:
-	return _text.get_parsed_text()
+	return Paper.plain(_text.get_parsed_text())
 
 
 func tag_text() -> String:
@@ -141,7 +141,7 @@ func text_bottom() -> float:
 
 
 func _write(text: String) -> void:
-	_text.text = Paper.rich(text)
+	_text.text = Paper.rich(text, TEXT_WIDTH, Paper.BODY_SIZE)
 	var lines := Paper.line_count(text, TEXT_WIDTH, Paper.BODY_SIZE)
 	# A message has the room of four lines; a longer one can be scrolled.
 	var too_long := _message and lines > LINES

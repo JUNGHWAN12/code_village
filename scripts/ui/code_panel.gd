@@ -15,6 +15,8 @@ const LOG_LINES := 3
 const LOG_SIZE := 17
 const LOG_LEFT := 58.0
 const LOG_LETTERS := 400  # more than three lines hold
+const TIP_LINES := 8  # of the tooltip with a long entry
+const TIP_LETTERS := 40
 const HEIGHT := 414.0  # 11 lines
 const HEIGHT_FOLDED := 542.0  # 15 lines, while the command cards are folded
 
@@ -230,8 +232,10 @@ func mark_result(line: int, value: bool) -> void:
 		_marks.queue_redraw()
 
 
-## Stays until the code changes.
+## The program ended here, so no line is running. Stays until the code changes.
 func mark_error(line: int) -> void:
+	_running_line = -1
+	_result = null
 	_error_line = line
 	_paint_marks()
 	if line >= 0 and line < edit.get_line_count():
@@ -276,7 +280,7 @@ func _show_line(line: int) -> void:
 ## The newest entry: one line, a message about the code up to three. `kind` is one of LOG_COLORS.
 func show_log(entry: String, kind: String) -> void:
 	entry = entry.replace("\n", " ").replace("\t", " ")
-	_log.tooltip_text = entry if entry.length() > 60 else ""
+	_log.tooltip_text = _tip(entry) if entry.length() > 60 else ""
 	entry = entry.substr(0, LOG_LETTERS)
 	var end := ""
 	if kind in ["true", "false"] and entry.contains("→ "):
@@ -288,6 +292,19 @@ func show_log(entry: String, kind: String) -> void:
 	_log_end.add_theme_color_override("font_color", LOG_COLORS[kind])
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if kind in LONG_KINDS else TextServer.AUTOWRAP_OFF
 	_lay_out()
+
+
+## The entry in short lines. All of a very long one is in the log.
+static func _tip(entry: String) -> String:
+	var lines: PackedStringArray = []
+	while entry != "" and lines.size() < TIP_LINES:
+		var end := TIP_LETTERS
+		if entry.length() > TIP_LETTERS:
+			var space := entry.rfind(" ", TIP_LETTERS)
+			end = space if space > TIP_LETTERS / 2 else TIP_LETTERS
+		lines.append(entry.substr(0, end))
+		entry = entry.substr(end).strip_edges(true, false)
+	return "\n".join(lines) + ("…" if entry != "" else "")
 
 
 func clear_log() -> void:
