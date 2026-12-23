@@ -35,6 +35,9 @@ func test_same_cards(t: SceneTree) -> void:
 	t._expect(before.size() == Levels.ALL.size(), "cards: the old list covers every level")
 	var changed: Array = []
 	for i in Levels.ALL.size():
+		for card: Array in before[i]:
+			if card[0] == "not":
+				card[3] = "flow"  # it has the color of while and if in the approved picture
 		var now: Array = CommandCards.for_level(Levels.ALL[i]).map(
 				func(c: Dictionary) -> Array: return [c["label"], c["snippet"], c["inline"], c["kind"]])
 		if now != before[i]:

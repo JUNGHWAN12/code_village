@@ -6,6 +6,9 @@ extends Control
 ## Everything stands where StageLayout.plan() puts it, in pixels of this control. On a map too wide for the
 ## area the whole village moves under the view, so nobody else has to know.
 
+## A click on the villager.
+signal villager_pressed
+
 ## By index, as CodeInterpreter.ROBOT_NAMES.
 const ROBOT_COLORS: Array[Color] = [Color("#E07B2E"), Color("#3A6FC4"), Color("#1E6B4F"), Color("#8E3B6E")]
 const TRAIL_SHADES: Array[float] = [0.38, 0.58, 0.8]  # the oldest first
@@ -31,6 +34,7 @@ var skin: Color = RobotView.COLOR:
 		skin = value
 		_dress_robots()
 var villager := VillagerView.new()
+var villager_pressable: bool = true
 var plan: Dictionary  # the StageLayout plan on show, empty before show_map()
 
 var _rows: Array
@@ -178,6 +182,28 @@ func trails() -> Array:
 
 func robot(i: int) -> RobotView:
 	return _robots[i]
+
+
+# --- Mouse ----------------------------------------------------------------------
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _is_villager_at(event.position):
+		villager_pressed.emit()
+		accept_event()
+
+
+func _get_cursor_shape(at_position: Vector2) -> int:
+	return CURSOR_POINTING_HAND if _is_villager_at(at_position) else CURSOR_ARROW
+
+
+func _is_villager_at(place: Vector2) -> bool:
+	if not villager_pressable or plan.is_empty() or not _frame.visible or Sprites.info(villager.who).is_empty():
+		return false
+	var picture := Sprites.info(villager.who)
+	var scale_: float = villager.cell_size / picture["cell"]
+	var foot := get_global_transform().affine_inverse() * villager.get_global_transform().origin
+	return Rect2(foot + (picture["box"].position - picture["foot"]) * scale_, picture["box"].size * scale_).has_point(place)
 
 
 # --- Layout ---------------------------------------------------------------------

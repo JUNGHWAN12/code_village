@@ -29,7 +29,7 @@ const PALETTE: Dictionary = {
 		["is_blocked()", "is_blocked()", "조건: 앞 칸이 막혀 있나요?", CHECK, true],
 		["on_apple()", "on_apple()", "조건: 발밑에 사과가 있나요?", CHECK, true],
 		["at_goal()", "at_goal()", "조건: 목표에 도착했나요?", CHECK, true],
-		["not", "not ", "조건을 반대로 뒤집어요", CHECK, true],
+		["not", "not ", "조건을 반대로 뒤집어요", FLOW, true],
 	],
 	"var": [
 		["n = 0", "n = 0", "변수 n 을 만들고 0을 넣어요", VALUE, false],
@@ -59,7 +59,7 @@ const PALETTE: Dictionary = {
 		["math.sqrt()", "math.sqrt()", "제곱근: math.sqrt(16) → 4.0", VALUE, true],
 		["int()", "int()", "정수로 바꿔요: int(4.0) → 4", VALUE, true],
 	],
-	"not": [["not", "not ", "조건을 반대로 뒤집어요", CHECK, true]],
+	"not": [["not", "not ", "조건을 반대로 뒤집어요", FLOW, true]],
 	"elif": [["elif ...:", "elif is_blocked():\n    ", "앞의 if 가 거짓일 때 다른 조건을 확인해요", FLOW, false]],
 	"for_in": [["for x in 목록:", "for step in route():\n    ", "목록에서 하나씩 꺼내며 반복해요", FLOW, false]],
 	"route": [

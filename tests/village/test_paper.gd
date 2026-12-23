@@ -86,7 +86,12 @@ func test_code_in_plain_text(t: SceneTree) -> void:
 		"if on_apple(): 아래, .lower() 는 소문자": ["if on_apple()", ".lower()"],
 		"dx = goal_x() - get_x(). dx 가 음수면": ["dx = goal_x() - get_x()"],
 		"True. total = sum(a) 을": ["total = sum(a)"],
-		"예: say(\"사과 3개 왔어요!\"). f\"{이름}님\"": [],
+		# A bracket or quote that opens inside code goes on to its partner, Korean and all.
+		"예: say(\"사과 3개 왔어요!\"). f\"{이름}님\"": ["say(\"사과 3개 왔어요!\")", "f\"{이름}님\""],
+		"목표에서 say(f\"{customer()}님, 사과 {n}개 왔어요!\") 하세요.": ["say(f\"{customer()}님, 사과 {n}개 왔어요!\")"],
+		"sorted(목록, key=lambda p: 거리) 로 줄을": ["sorted(목록, key=lambda p: 거리)"],
+		"count[\"사과\"] 는 (가로 칸) 이고 say(끝 이 없어요": ["count[\"사과\"]"],
+		"n = input(\"몇 개 (사과)? :) \") 로 물어요": ["n = input(\"몇 개 (사과)? :) \")"],
 		"[code]pick()[/code] 하고 move() 해요.": ["pick()"],
 	}
 	for text in cases:

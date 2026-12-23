@@ -1,0 +1,467 @@
+class_name CodePanel
+extends Control
+## The code editor on its dark blue sheet, with the marks of the running and the wrong line, the
+## completion list, and the newest log entry on the last line.
+
+## The player (or insert()) changed the code. Not for a text the game puts in.
+signal code_changed
+
+const TOP := 12.0  # above the first line
+const LINE := 32.0
+const NUMBERS := 58.0  # left of the code
+const LOG := 40.0
+const LOG_LINE := 24.0  # each line more
+const LOG_LINES := 3
+const LOG_SIZE := 17
+const LOG_LEFT := 58.0
+const LOG_LETTERS := 400  # more than three lines hold
+const HEIGHT := 414.0  # 11 lines
+const HEIGHT_FOLDED := 542.0  # 15 lines, while the command cards are folded
+
+const ERROR_LINE := Color("#6B2F3A")
+const ERROR_EDGE := Color("#FF8A73")
+const RUN_LINE_NO := Color("#FFE39A")
+const COMMENT := Color("#9AA6C1")
+## Letters and paper of the tag at the end of the running line.
+const RESULT: Dictionary = {true: [Color("#0D2B33"), Color("#A6FFE9")], false: [Color("#4A1A10"), Color("#FFC2B3")]}
+const RESULT_TEXT: Dictionary = {true: "참", false: "거짓"}
+const LOG_COLORS: Dictionary = {
+	"info": Color("#D3DCEF"), "value": Color("#E8EEFB"), "true": Color("#A6FFE9"), "false": Color("#FFAE9B"),
+	"warn": Color("#FFD27A"), "error": Color("#FFAE9B"), "ok": Color("#A6FFE9"),
+}
+## Kinds of log entries that may take three lines.
+const LONG_KINDS: PackedStringArray = ["warn", "error", "ok"]
+
+## Methods that take a value: completion inserts "name(" instead of "name()".
+const VALUE_METHODS: PackedStringArray = [
+	"append", "get", "add", "pop", "remove", "split", "join", "replace", "count", "index", "insert",
+	"discard", "startswith", "endswith", "extend", "update", "setdefault", "find", "rfind", "zfill",
+	"center", "ljust", "rjust", "format", "union", "intersection", "difference", "symmetric_difference",
+	"appendleft", "extendleft", "most_common", "subtract", "rotate",
+	"issubset", "issuperset", "isdisjoint", "strip", "lstrip", "rstrip",
+]
+
+var text: String:
+	get:
+		return edit.text
+	set(value):
+		clear_marks()
+		edit.cancel_code_completion()
+		edit.text = value
+		edit.clear_undo_history()
+		edit.set_caret_line(edit.get_line_count() - 1)
+		edit.set_caret_column(edit.get_line(edit.get_line_count() - 1).length())
+var editable: bool:
+	get:
+		return edit.editable
+	set(value):
+		if not value:
+			edit.cancel_code_completion()
+		edit.editable = value
+		edit.auto_brace_completion_highlight_matching = value
+var edit := CodeEdit.new()
+var spare: float  # more height on a taller screen; for set_folded()
+
+var _level: Dictionary = {}
+var _running_line: int = -1
+var _error_line: int = -1
+var _result: Variant = null  # true or false at the end of the running line
+var _log_height: float = LOG
+
+var _marks := Control.new()  # over the text
+var _log := Label.new()
+var _log_end := Label.new()  # the colored result behind it
+var _word_re := RegEx.create_from_string("([A-Za-z_][A-Za-z_0-9]*)$")
+var _dot_re := RegEx.create_from_string("([A-Za-z_][A-Za-z_0-9]*)\\.([A-Za-z_0-9]*)$")
+var _ident_re := RegEx.create_from_string("[A-Za-z_][A-Za-z_0-9]*")
+
+
+func _init() -> void:
+	theme = Paper.theme()
+	clip_contents = true
+	add_child(edit)
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.draw.connect(_draw_result)
+	add_child(_marks)
+	for label: Label in [_log, _log_end]:
+		label.add_theme_font_override("font", Paper.font("code"))
+		label.add_theme_font_size_override("font_size", LOG_SIZE)
+		label.add_theme_constant_override("line_spacing", int(LOG_LINE - Paper.font("code").get_height(LOG_SIZE)))
+		label.clip_text = true
+		label.language = Paper.LANGUAGE
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(label)
+	_log.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_log.max_lines_visible = LOG_LINES
+	_log.mouse_filter = Control.MOUSE_FILTER_PASS  # for the tooltip with the whole text
+	_set_up_edit()
+	resized.connect(_lay_out)
+
+
+func _set_up_edit() -> void:
+	# The sheet is drawn here, so that the band of a marked line reaches both edges.
+	var clear := StyleBoxEmpty.new()
+	clear.content_margin_left = 4
+	clear.content_margin_top = TOP
+	clear.content_margin_right = 4
+	for state in ["normal", "read_only", "focus"]:
+		edit.add_theme_stylebox_override(state, clear)
+	edit.placeholder_text = "여기에 코드를 적어요. 예: move()"
+	edit.caret_blink = true
+	edit.scroll_past_end_of_file = false
+	edit.indent_size = 4
+	edit.indent_use_spaces = true
+	edit.indent_automatic = true
+	edit.auto_brace_completion_enabled = true
+	edit.auto_brace_completion_highlight_matching = true
+	edit.gutters_draw_fold_gutter = false
+	edit.line_folding = false
+	edit.syntax_highlighter = _colors()
+	edit.add_gutter(0)
+	edit.set_gutter_type(0, TextEdit.GUTTER_TYPE_CUSTOM)
+	edit.set_gutter_width(0, int(NUMBERS) - 6)
+	edit.set_gutter_custom_draw(0, _draw_number)
+	edit.code_completion_enabled = true
+	edit.code_completion_prefixes = ["."]
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Paper.PAPER
+	paper.border_color = Paper.PENCIL
+	paper.set_border_width_all(1)
+	paper.set_corner_radius_all(4)
+	paper.set_content_margin_all(5)
+	edit.add_theme_stylebox_override("completion", paper)
+	edit.add_theme_color_override("completion_background_color", Paper.PAPER)
+	edit.add_theme_color_override("completion_selected_color", Paper.MARKER)
+	edit.add_theme_color_override("completion_existing_color", Color(Paper.INK, 0.1))
+	edit.add_theme_color_override("completion_scroll_color", Color(Paper.PENCIL, 0.5))
+	edit.add_theme_color_override("completion_scroll_hovered_color", Paper.PENCIL)
+	edit.code_completion_requested.connect(_on_completion_requested)
+	edit.text_changed.connect(_on_text_changed)
+	edit.draw.connect(queue_redraw)  # the band moves with the text
+	edit.draw.connect(_marks.queue_redraw)
+
+
+## Each word has the color of its command card.
+static func _colors() -> CodeHighlighter:
+	var out := CodeHighlighter.new()
+	var kinds := Paper.CODE_KIND
+	out.number_color = kinds[CommandCards.VALUE]
+	out.symbol_color = Paper.CODE_TEXT
+	out.function_color = Paper.CODE_TEXT
+	out.member_variable_color = Paper.CODE_TEXT
+	for word in CodeInterpreter.KEYWORDS:
+		out.add_keyword_color(word, kinds[CommandCards.VALUE if word in ["True", "False", "None"] else CommandCards.FLOW])
+	for word in CodeInterpreter.BUILTINS:
+		out.add_keyword_color(word, kinds[CommandCards.VALUE])
+	for word in CodeInterpreter.COMMANDS:
+		out.add_keyword_color(word, kinds[CommandCards.COMMAND])
+	for word in CodeInterpreter.CONDITIONS + CodeInterpreter.SENSORS:
+		out.add_keyword_color(word, kinds[CommandCards.CHECK])
+	# What is a builtin for the interpreter can be a command for the player: print(). Methods have a color
+	# only if they have a card (.get), because a variable may have the name of any other (count).
+	var name_re := RegEx.create_from_string("^\\.?(\\w+)\\(")
+	for groups: Dictionary in [CommandCards.PALETTE, CommandCards.PALETTE_MORE]:
+		for cards: Array in groups.values():
+			for card: Array in cards:
+				var found := name_re.search(card[0])
+				if found != null:
+					out.add_keyword_color(found.get_string(1), kinds[card[3]])
+	out.add_color_region("#", "", COMMENT, true)
+	out.add_color_region("\"", "\"", kinds[CommandCards.VALUE])
+	out.add_color_region("'", "'", kinds[CommandCards.VALUE])
+	out.add_color_region("{}", "", kinds[CommandCards.VALUE], true)  # the empty dictionary; it ends the line
+	return out
+
+
+# --- Level and code -------------------------------------------------------------
+
+
+## What the completion offers and what is banned.
+func set_level(level: Dictionary) -> void:
+	_level = level
+
+
+func set_folded(folded: bool) -> void:
+	size.y = (HEIGHT_FOLDED if folded else HEIGHT) + spare
+
+
+## Puts a command card into the code: into the line, or as lines of their own with the indentation of the
+## line the caret is in.
+func insert(snippet: String, inline: bool) -> void:
+	if not edit.editable:
+		return
+	if inline:
+		edit.insert_text_at_caret(snippet)
+		edit.grab_focus()
+		return
+	var line := edit.get_caret_line()
+	var before := edit.get_line(line)
+	var indent := before.substr(0, before.length() - before.lstrip(" \t").length())
+	var body := snippet.replace("\n", "\n" + indent)
+	edit.set_caret_column(before.length())
+	if before.strip_edges().is_empty():
+		edit.insert_text_at_caret(body)
+	else:
+		edit.insert_text_at_caret("\n" + indent + body)
+	edit.grab_focus()
+
+
+## Whole lines that can be seen at once.
+func visible_lines() -> int:
+	return int((edit.size.y - TOP) / LINE)
+
+
+# --- Marks ----------------------------------------------------------------------
+
+
+## The line the robot is at, -1 for none. It is scrolled into view.
+func mark_running(line: int) -> void:
+	if line != _running_line:
+		_running_line = line
+		_result = null
+		_paint_marks()
+	_show_line(line)
+
+
+## 참 or 거짓 at the end of the running line, until the next line runs.
+func mark_result(line: int, value: bool) -> void:
+	if line == _running_line and line >= 0:
+		_result = value
+		_marks.queue_redraw()
+
+
+## Stays until the code changes.
+func mark_error(line: int) -> void:
+	_error_line = line
+	_paint_marks()
+	if line >= 0 and line < edit.get_line_count():
+		edit.set_caret_line(line)
+		_show_line(line)
+
+
+func clear_marks() -> void:
+	_running_line = -1
+	_error_line = -1
+	_result = null
+	_paint_marks()
+
+
+## "참", "거짓" or "".
+func result_text() -> String:
+	return "" if _result == null else RESULT_TEXT[_result]
+
+
+func _paint_marks() -> void:
+	for i in edit.get_line_count():
+		var color := Color.TRANSPARENT
+		if i == _running_line:
+			color = Paper.RUN_LINE
+		elif i == _error_line:
+			color = ERROR_LINE
+		if edit.get_line_background_color(i) != color:
+			edit.set_line_background_color(i, color)
+	edit.queue_redraw()
+
+
+func _show_line(line: int) -> void:
+	if line < 0 or line >= edit.get_line_count():
+		return
+	if _band(line).size.y < LINE - 0.5:
+		edit.set_line_as_center_visible(line)
+
+
+# --- Log ------------------------------------------------------------------------
+
+
+## The newest entry: one line, a message about the code up to three. `kind` is one of LOG_COLORS.
+func show_log(entry: String, kind: String) -> void:
+	entry = entry.replace("\n", " ").replace("\t", " ")
+	_log.tooltip_text = entry if entry.length() > 60 else ""
+	entry = entry.substr(0, LOG_LETTERS)
+	var end := ""
+	if kind in ["true", "false"] and entry.contains("→ "):
+		end = entry.substr(entry.rfind("→ ") + 2)
+		entry = entry.trim_suffix(end)
+	_log.text = entry
+	_log_end.text = end
+	_log.add_theme_color_override("font_color", LOG_COLORS["info" if end != "" else kind])
+	_log_end.add_theme_color_override("font_color", LOG_COLORS[kind])
+	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if kind in LONG_KINDS else TextServer.AUTOWRAP_OFF
+	_lay_out()
+
+
+func clear_log() -> void:
+	show_log("", "info")
+
+
+func log_text() -> String:
+	return _log.text + _log_end.text
+
+
+func log_height() -> float:
+	return _log_height
+
+
+# --- Drawing --------------------------------------------------------------------
+
+
+func _lay_out() -> void:
+	var width := size.x - LOG_LEFT - 14
+	var lines := 1
+	_log.size = Vector2(width, LOG)
+	if _log.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		lines = clampi(_log.get_line_count(), 1, LOG_LINES)
+	_log_height = LOG + (lines - 1) * LOG_LINE
+	var font := Paper.font("code")
+	var end := font.get_string_size(_log_end.text, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE).x
+	if end > 0.0:
+		width = minf(font.get_string_size(_log.text, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE).x + 1, width - end)
+	_log.position = Vector2(LOG_LEFT, size.y - _log_height)
+	_log.size = Vector2(width, _log_height)
+	_log_end.position = Vector2(LOG_LEFT + width, _log.position.y)
+	_log_end.size = Vector2(end + 1, _log_height)
+	edit.size = Vector2(size.x, size.y - _log_height)
+	_marks.size = edit.size
+	if _error_line >= 0:
+		_show_line(_error_line)
+	queue_redraw()
+
+
+## Where a line of code is, cut off at the edges of the editor.
+func _band(line: int) -> Rect2:
+	if line < 0 or line >= edit.get_line_count():
+		return Rect2()
+	return Rect2(0, TOP + (line - edit.scroll_vertical) * LINE, size.x, LINE).intersection(Rect2(0, TOP, size.x, edit.size.y - TOP))
+
+
+func _draw() -> void:
+	var sheet := StyleBoxFlat.new()
+	sheet.bg_color = Paper.CODE_BG
+	sheet.set_corner_radius_all(7)
+	draw_style_box(sheet, Rect2(Vector2.ZERO, size))
+	for mark: Array in [[_error_line, ERROR_LINE, ERROR_EDGE], [_running_line, Paper.RUN_LINE, Paper.RUN_EDGE]]:
+		var band := _band(mark[0])
+		if band.has_area():
+			draw_rect(band, mark[1])
+			draw_rect(Rect2(band.position, Vector2(5, band.size.y)), mark[2])
+	var top := size.y - _log_height
+	draw_line(Vector2(0, top), Vector2(size.x, top), Color(0.63, 0.7, 0.86, 0.28), 1.5)
+	if log_text() != "":
+		var at := Vector2(24, top + LOG / 2.0)
+		draw_colored_polygon([at + Vector2(0, -6), at + Vector2(10, 0), at + Vector2(0, 6)], Paper.RUN_EDGE)
+
+
+func _draw_number(line: int, _gutter: int, area: Rect2) -> void:
+	var marked := line == _running_line or line == _error_line
+	var font := Paper.font("code_bold" if marked else "code")
+	var number := str(line + 1)
+	var wide := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE).x
+	var foot := area.get_center().y + (font.get_ascent(LOG_SIZE) - font.get_descent(LOG_SIZE)) / 2.0
+	edit.draw_string(font, Vector2(40 - wide, foot), number, HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE,
+			RUN_LINE_NO if marked else Paper.LINE_NO)
+
+
+func _draw_result() -> void:
+	var band := _band(_running_line)
+	if _result == null or band.size.y < LINE - 1:
+		return
+	var font := Paper.font("face")
+	var wide := font.get_string_size(result_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE).x
+	var tag := Rect2(size.x - 14 - wide - 22, band.position.y + 3, wide + 22, 26)
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = RESULT[_result][1]
+	paper.set_corner_radius_all(4)
+	_marks.draw_rect(tag.grow_individual(8, 0, 0, 0), Paper.RUN_LINE)  # over the end of a long line
+	_marks.draw_style_box(paper, tag)
+	_marks.draw_string(font, Vector2(tag.position.x + 11, tag.get_center().y + (font.get_ascent(LOG_SIZE) - font.get_descent(LOG_SIZE)) / 2.0),
+			result_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, LOG_SIZE, RESULT[_result][0])
+
+
+# --- Completion -----------------------------------------------------------------
+
+
+func _on_text_changed() -> void:
+	if _error_line >= 0:
+		_error_line = -1
+		_paint_marks()
+	code_changed.emit()
+	# Offer completions while a word is being typed (2+ letters), but not inside text or comments.
+	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())
+	var m := _word_re.search(before)
+	if m and m.get_string(1).length() >= 2 and _in_code(before) and edit.has_focus():
+		edit.request_code_completion()
+
+
+## True when the end of `before` is code, not inside a "string" or after a # comment.
+static func _in_code(before: String) -> bool:
+	var quote := ""
+	for ch in before:
+		if quote != "":
+			if ch == quote:
+				quote = ""
+		elif ch == "\"" or ch == "'":
+			quote = ch
+		elif ch == "#":
+			return false
+	return quote == ""
+
+
+## Completion list: after "x." the members that fit x; otherwise keywords, builtins, this level's
+## robot functions (from its cards) and the names already used in the code. Banned names are left out.
+func _on_completion_requested() -> void:
+	var banned: Array = _level.get("banned", [])
+	var tools: Array = _level.get("tools", [])
+	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())
+	var options := {}  # display -> [kind, insert]
+	var dot := _dot_re.search(before)
+	if dot:
+		var owner := dot.get_string(1)
+		if owner == "self":
+			for m in RegEx.create_from_string("self\\.([A-Za-z_][A-Za-z_0-9]*)\\s*=").search_all(edit.text):
+				options[m.get_string(1)] = [CodeEdit.KIND_MEMBER, m.get_string(1)]
+			for m in RegEx.create_from_string("def\\s+([A-Za-z_][A-Za-z_0-9]*)\\s*\\(\\s*self").search_all(edit.text):
+				if not m.get_string(1).begins_with("__"):
+					options[m.get_string(1) + "()"] = [CodeEdit.KIND_FUNCTION, m.get_string(1) + "("]
+		elif CodeInterpreter.MODULES.has(owner):
+			for n in CodeInterpreter.MODULES[owner]:
+				options[n] = [CodeEdit.KIND_FUNCTION, n if n == "pi" else n + "("]
+		else:
+			var members: Array = []
+			members.append_array(CodeInterpreter.LIST_METHODS)
+			members.append_array(CodeInterpreter.DICT_METHODS)
+			members.append_array(CodeInterpreter.STR_METHODS)
+			members.append_array(CodeInterpreter.SET_METHODS)
+			if "robots" in tools:
+				members.append_array(CodeInterpreter.COMMANDS)
+				members.append_array(CodeInterpreter.CONDITIONS)
+				members.append_array(CodeInterpreter.SENSORS)
+			for n in members:
+				if not n in banned:
+					options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + ("(" if n in VALUE_METHODS else "()")]
+	else:
+		for kw in ["if", "elif", "else", "while", "for", "in", "not", "and", "or", "def", "return", "repeat",
+				"break", "continue", "pass", "import", "class", "True", "False", "None", "try", "except", "is",
+				"lambda", "from", "as", "assert", "del", "global", "raise", "finally"]:
+			options[kw] = [CodeEdit.KIND_PLAIN_TEXT, kw]
+		for n in CodeInterpreter.BUILTINS:
+			options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + "("]
+		if not _level.is_empty():
+			for card in CommandCards.for_level(_level):
+				for m in _ident_re.search_all(String(card["snippet"])):
+					var n := m.get_string()
+					if (n in CodeInterpreter.COMMANDS or n in CodeInterpreter.CONDITIONS or n in CodeInterpreter.SENSORS) and not n in banned:
+						var takes_value: bool = CodeInterpreter.COMMAND_ARGS.has(n)
+						options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + ("(" if takes_value else "()")]
+		var typing := ""
+		var w := _word_re.search(before)
+		if w:
+			typing = w.get_string(1)
+		var code_words := {}
+		for m in _ident_re.search_all(edit.text):
+			code_words[m.get_string()] = true
+		for n in code_words:
+			if n != typing and n.length() >= 2 and not options.has(n) and not options.has(n + "()") and not n in CodeInterpreter.KEYWORDS:
+				options[n] = [CodeEdit.KIND_VARIABLE, n]
+	for display in options:
+		edit.add_code_completion_option(options[display][0], display, options[display][1], Paper.INK)
+	edit.update_code_completion_options(false)

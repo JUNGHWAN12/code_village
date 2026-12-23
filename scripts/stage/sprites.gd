@@ -14,10 +14,18 @@ const SHADOW_COLOR := Color("#222626")  # as in art/ink.py
 
 static var _index: Dictionary = {}
 static var _soft_patch: GradientTexture2D
+static var _kept: Dictionary = {}
 
 
 static func texture(name: String) -> Texture2D:
 	return load(FOLDER + name + ".png")
+
+
+## The same for a picture of the screen around the village, which draws it without a node that would hold it.
+static func kept(name: String) -> Texture2D:
+	if not _kept.has(name):
+		_kept[name] = texture(name)
+	return _kept[name]
 
 
 ## w, h, foot (Vector2), box (Rect2, the toy without its shadow), cell (pixels per cell); brushes also have rows.

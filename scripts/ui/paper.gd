@@ -7,6 +7,8 @@ const INK := Color("#22304A")
 const SOFT := Color("#4E586E")
 const PENCIL := Color("#4A5268")
 const TEAL := Color("#0B7F7B")
+## Numbers over a goal, and errors.
+const CORAL := Color("#B4432E")
 ## The name tag of the chapter being played.
 const CHAPTER_TAG := Color("#096E6A")
 const CODE_BG := Color("#132747")
@@ -122,6 +124,13 @@ static func theme() -> Theme:
 	out.set_color("line_number_color", "CodeEdit", LINE_NO)
 	out.set_constant("line_spacing", "CodeEdit", 10)  # 32 px from line to line
 
+	# A thin bar, on paper and on the dark blue of the code.
+	for type in ["VScrollBar", "HScrollBar"]:
+		for state in ["scroll", "scroll_focus"]:
+			out.set_stylebox(state, type, _margins(StyleBoxEmpty.new(), 4, 4))  # the width of the bar
+		for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			out.set_stylebox(state, type, _margins(_flat(Color(LINE_NO, 0.6 if state == "grabber" else 1.0), 4), 4, 4))
+
 	out.set_stylebox("panel", "TooltipPanel", _margins(_flat(INK, 4), 10, 6))
 	out.set_color("font_color", "TooltipLabel", PAPER)
 	out.set_font_size("font_size", "TooltipLabel", 16)
@@ -235,7 +244,8 @@ static func _code_runs(text: String) -> Array[Vector2i]:
 
 
 ## The text with "·" for every character that belongs to the sentence and not to code: brackets and
-## quotes around Korean or without their other half, and the full stop between two sentences.
+## quotes around Korean or without their other half, and the full stop between two sentences. What opens
+## inside code is code up to its partner; Korean in there becomes "x".
 static func _without_prose_marks(text: String) -> String:
 	var out := text
 	var korean := RegEx.create_from_string("[^ -~]")
@@ -243,7 +253,11 @@ static func _without_prose_marks(text: String) -> String:
 	var at := 0
 	while at < text.length():
 		var c := text[at]
-		if c in "\"'" and out[at] == c:
+		var partner := _partner(text, at) if _opens_in_code(text, at) else -1
+		if partner >= 0:
+			out = out.substr(0, at) + korean.sub(text.substr(at, partner - at), "x", true) + out.substr(partner)
+			at = partner
+		elif c in "\"'" and out[at] == c:
 			var end := text.find(c, at + 1)
 			if end >= 0 and korean.search(text.substr(at, end - at)) == null:
 				at = end  # A string: nothing in it counts.
@@ -267,6 +281,38 @@ static func _without_prose_marks(text: String) -> String:
 	for bracket in open:
 		out[bracket] = "·"
 	return out
+
+
+## Whether a bracket or quote opens here right behind code: say(", f", n = ".
+static func _opens_in_code(text: String, at: int) -> bool:
+	if at == 0 or not text[at] in "\"'([{":
+		return false
+	var before := text[at - 1]
+	return before in "_)]" or (before >= "0" and before <= "9") or (before.to_lower() >= "a" and before.to_lower() <= "z") \
+			or text.substr(0, at).ends_with("= ")
+
+
+## Where the bracket or quote at `at` closes, or -1.
+static func _partner(text: String, at: int) -> int:
+	if text[at] in "\"'":
+		return text.find(text[at], at + 1)
+	var closing := ""
+	while at >= 0 and at < text.length():
+		var c := text[at]
+		if c in "\"'":
+			at = text.find(c, at + 1)
+			if at < 0:
+				return -1
+		elif c in "([{":
+			closing = ")]}"["([{".find(c)] + closing
+		elif c in ")]}":
+			if c != closing[0]:
+				return -1
+			closing = closing.substr(1)
+			if closing == "":
+				return at
+		at += 1
+	return -1
 
 
 static func _is_letter(c: String) -> bool:
