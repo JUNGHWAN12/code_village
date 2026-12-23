@@ -126,6 +126,11 @@ const BLOCK_WORDS: PackedStringArray = [
 const MAX_STEPS: int = 5000
 const MAX_DEPTH: int = 30
 const MAX_LIST: int = 10000
+const MAX_NESTING: int = 2000  # lists inside each other that _write() follows; Python gives up somewhere too
+const BOX_KINDS: PackedStringArray = ["tuple", "dict", "set", "deque"]  # values that hold other values, besides lists
+## Values visible_values() leaves out: names of code, not something the robot remembers.
+const CODE_KINDS: PackedStringArray = [
+	"func", "lambda", "class", "module", "modfn", "builtin", "method", "bound", "robotfn"]
 
 enum Flow { NORMAL, BREAK, CONTINUE, RETURN, ERROR }
 
@@ -1843,6 +1848,32 @@ func steps() -> int:
 	return _steps
 
 
+## What the program remembers right now: {"scope": "" or the running function's name,
+## "values": [{"name": String, "value": Variant}]}. Inside a method the object's own values stand in for
+## self ("self.steps"). Only reads, so it may be called at any time; the values stay until the next run.
+func visible_values() -> Dictionary:
+	var values: Array = []
+	if _frames.is_empty():
+		_add_visible(values, "", _globals)
+		return {"scope": "", "values": values}
+	var fr: Dictionary = _frames.back()
+	var vars: Dictionary = fr["vars"]
+	var params: Array = fr["fn"]["params"]
+	if _is_kind(fr["self"], "instance") and not params.is_empty() and is_same(vars.get(params[0]), fr["self"]):
+		_add_visible(values, params[0] + ".", fr["self"]["fields"])
+		vars = vars.duplicate()
+		vars.erase(params[0])
+	_add_visible(values, "", vars)
+	return {"scope": fr["fn"]["name"], "values": values}
+
+
+static func _add_visible(values: Array, prefix: String, vars: Dictionary) -> void:
+	for name in vars:
+		var v = vars[name]
+		if not (v is Dictionary and v.get("kind") in CODE_KINDS):
+			values.append({"name": prefix + name, "value": v})
+
+
 ## Runs a parsed program. Returns {"ok": true} or
 ## {"ok": false, "line": int, "message": String} or {"ok": false, "stopped": true}.
 ## `rng_seed` makes the random module repeatable for the same run.
@@ -1951,7 +1982,7 @@ func _exec(node: Dictionary) -> int:
 				shown = target["name"]
 			elif target["type"] == "tuple":
 				shown = ", ".join(PackedStringArray(target["items"].map(func(t: Dictionary) -> String: return t.get("name", "값"))))
-			await _host.show_step(_line, "%s = %s" % [shown, _repr(v)], null)
+			await _host.show_step(_line, "%s = %s" % [shown, short_repr(v)], null)
 			if _host.is_stop_requested():
 				_stop()
 		"if":
@@ -5262,7 +5293,181 @@ static func _float_repr(f: float) -> String:
 	return sign + digits.left(point) + "." + digits.substr(point)
 
 
+## Any value the way Python writes it.
 static func _repr(v: Variant) -> String:
+	return _write(v, -1, -1)
+
+
+## Like Python, but at most `max_items` items of a list, tuple, dict or set (then "… 10개", how many there
+## are) and `max_text` letters of a text. It never looks at what it leaves out, so a huge value is fast.
+## A value that branches at every level stops after about 16 * max_items items in all (at least 200).
+static func short_repr(v: Variant, max_items: int = 12, max_text: int = 60) -> String:
+	return _write(v, maxi(max_items, 0), maxi(max_text, 0))
+
+
+## Writes `v`; a limit below 0 means no limit. It keeps its own stack instead of calling itself, so a
+## deeply nested value cannot overflow the engine's. A value inside itself becomes [...] like in Python.
+static func _write(v: Variant, max_items: int, max_text: int) -> String:
+	if not _is_box(v):
+		return _leaf(v, max_text)
+	var left := maxi(200, 16 * max_items) if max_items >= 0 else 1 << 62
+	var open: Array = [_box(v, max_items)]  # the values being written, outermost first
+	var out: PackedStringArray = [open[0]["open"]]
+	while not open.is_empty():
+		var top: Dictionary = open.back()
+		var items: Array = top["items"]
+		var pairs: bool = top["pairs"]  # a dict's items are key, value, key, value, ...
+		var at: int = top["at"]
+		var inner := {}
+		while at < items.size() and (left > 0 or (pairs and at % 2 == 1)):
+			if at > 0:
+				out.append(": " if pairs and at % 2 == 1 else ", ")
+			var item = items[at]
+			at += 1
+			left -= 1
+			if not _is_box(item):
+				out.append(_leaf(item, max_text))
+			elif open.size() >= MAX_NESTING or _is_open(item, open):
+				out.append(_loop_text(item))
+			else:
+				inner = _box(item, max_items)
+				break
+		if not inner.is_empty():
+			top["at"] = at
+			out.append(inner["open"])
+			open.append(inner)
+			continue
+		if at < int(top["count"]):
+			out.append("%s… %d개" % [", " if at > 0 else "", int(top["count"]) / (2 if pairs else 1)])
+		out.append(top["close"])
+		open.pop_back()
+	return "".join(out)
+
+
+## A value that holds other values.
+static func _is_box(v: Variant) -> bool:
+	return v is Array or (v is Dictionary and v.get("kind") in BOX_KINDS)
+
+
+## What _write() needs to write a list, tuple, dict, set or deque: the text around it, the first
+## `max_items` items (all below 0), how many there are, and which one comes next ("at").
+static func _box(v: Variant, max_items: int) -> Dictionary:
+	var box := {"value": v, "open": "[", "close": "]", "items": [], "count": 0, "at": 0, "pairs": false}
+	var kind := "list" if v is Array else String(v["kind"])
+	if kind == "set" or kind == "dict":
+		var data: Dictionary = v["data"]
+		var most := data.size() if max_items < 0 else mini(max_items, data.size())
+		box["open"] = "{"
+		box["close"] = "}"
+		box["count"] = data.size()
+		if kind == "set":
+			box["items"] = _first_values(data, most)
+			if data.is_empty():
+				box["open"] = "set("
+				box["close"] = ")"
+			return box
+		box["pairs"] = true
+		box["count"] = 2 * data.size()
+		var flat: Array = []
+		for pair in (_most_common(data, most) if v.get("counter", false) else _first_values(data, most)):
+			flat.append_array(pair)
+		box["items"] = flat
+		if v.get("counter", false):
+			box["open"] = "Counter(" if data.is_empty() else "Counter({"
+			box["close"] = ")" if data.is_empty() else "})"
+		elif v.has("factory"):
+			box["open"] = "defaultdict(%s, {" % _leaf(v["factory"], -1)
+			box["close"] = "})"
+		return box
+	var items: Array = v if kind == "list" else v["items"]
+	box["count"] = items.size()
+	box["items"] = items if max_items < 0 or items.size() <= max_items else items.slice(0, max_items)
+	if kind == "tuple":
+		box["open"] = "("
+		box["close"] = ",)" if items.size() == 1 else ")"
+	elif kind == "deque":
+		box["open"] = "deque(["
+		box["close"] = "])" if v["maxlen"] == null else "], maxlen=%d)" % int(v["maxlen"])
+	return box
+
+
+static func _first_values(data: Dictionary, most: int) -> Array:
+	if most >= data.size():
+		return data.values()
+	var out: Array = []
+	for k in data:
+		if out.size() >= most:
+			break
+		out.append(data[k])
+	return out
+
+
+## The first `most` pairs of a Counter: most common first, equal counts in the order they came.
+## Counts that cannot be compared stay in that order too, like in Python.
+static func _most_common(data: Dictionary, most: int) -> Array:
+	var best: Array = []
+	var counts: Array = []  # of the pairs in `best`
+	var checked := false
+	for k in data:
+		var count = data[k][1]
+		if typeof(count) != TYPE_INT and typeof(count) != TYPE_FLOAT:
+			if not checked and not _comparable(data.values().map(func(p: Array) -> Variant: return p[1])):
+				return _first_values(data, most)
+			checked = true
+			count = _num(count)
+		var hi := best.size()
+		if hi >= most and (most == 0 or not counts[-1] < count):
+			continue
+		var lo := 0
+		while lo < hi:
+			var mid := (lo + hi) / 2
+			if counts[mid] < count:
+				hi = mid
+			else:
+				lo = mid + 1
+		best.insert(lo, data[k])
+		counts.insert(lo, count)
+		if best.size() > most:
+			best.pop_back()
+			counts.pop_back()
+	return best
+
+
+## Numbers only, texts only, or flat lists of one of these.
+static func _comparable(values: Array, lists: bool = true) -> bool:
+	if values.all(func(x: Variant) -> bool: return _is_num(x)) or values.all(func(x: Variant) -> bool: return x is String):
+		return true
+	if not lists or not values.all(func(x: Variant) -> bool: return x is Array):
+		return false
+	var flat: Array = []
+	for list in values:
+		flat.append_array(list)
+	return _comparable(flat, false)
+
+
+## True when `v` is being written already. Python looks into a Counter once more before it stops.
+static func _is_open(v: Variant, open: Array) -> bool:
+	var times := 2 if v is Dictionary and v.get("counter", false) else 1
+	for box in open:
+		if is_same(box["value"], v):
+			times -= 1
+			if times == 0:
+				return true
+	return false
+
+
+static func _loop_text(v: Variant) -> String:
+	if v is Array or v["kind"] == "deque":
+		return "[...]"
+	if v["kind"] == "tuple":
+		return "(...)"
+	if v.has("factory"):
+		return "defaultdict(%s, {...})" % _leaf(v["factory"], -1)
+	return "{...}"
+
+
+## A value that holds no other values.
+static func _leaf(v: Variant, max_text: int) -> String:
 	match typeof(v):
 		TYPE_NIL:
 			return "None"
@@ -5273,12 +5478,8 @@ static func _repr(v: Variant) -> String:
 		TYPE_FLOAT:
 			return _float_repr(v)
 		TYPE_STRING:
-			return "'%s'" % v
-		TYPE_ARRAY:
-			var parts: PackedStringArray = []
-			for item in v:
-				parts.append(_repr(item))
-			return "[" + ", ".join(parts) + "]"
+			var text: String = v
+			return _quote(text.left(max_text) + "…" if max_text >= 0 and text.length() > max_text else text)
 		TYPE_DICTIONARY:
 			match String(v.get("kind", "")):
 				"func":
@@ -5309,37 +5510,13 @@ static func _repr(v: Variant) -> String:
 					return "<lambda>"
 				"super":
 					return "<super>"
-				"tuple":
-					var items: Array = v["items"]
-					if items.size() == 1:
-						return "(%s,)" % _repr(items[0])
-					return "(" + ", ".join(PackedStringArray(items.map(func(x: Variant) -> String: return _repr(x)))) + ")"
-				"set":
-					if v["data"].is_empty():
-						return "set()"
-					return "{" + ", ".join(PackedStringArray(v["data"].values().map(func(x: Variant) -> String: return _repr(x)))) + "}"
-				"dict":
-					var pairs: Array = v["data"].values()
-					if v.get("counter", false):
-						pairs = pairs.duplicate()
-						# most common first; equal counts keep their order (a stable sort)
-						for i in range(1, pairs.size()):
-							var cur: Array = pairs[i]
-							var j := i - 1
-							while j >= 0 and _num(pairs[j][1]) < _num(cur[1]):
-								pairs[j + 1] = pairs[j]
-								j -= 1
-							pairs[j + 1] = cur
-					var parts: PackedStringArray = []
-					for pair in pairs:
-						parts.append("%s: %s" % [_repr(pair[0]), _repr(pair[1])])
-					var body := "{" + ", ".join(parts) + "}"
-					if v.get("counter", false):
-						return "Counter()" if parts.is_empty() else "Counter(%s)" % body
-					if v.has("factory"):
-						return "defaultdict(%s, %s)" % [_repr(v["factory"]), body]
-					return body
-				"deque":
-					var inner := "deque(%s" % _repr(v["items"])
-					return inner + (")" if v["maxlen"] == null else ", maxlen=%d)" % int(v["maxlen"]))
+				"tuple", "dict", "set", "deque":  # only as the factory of a defaultdict
+					return "..."
 	return str(v)
+
+
+## Text in quotes like Python: '...', or "..." when only ' is inside.
+static func _quote(text: String) -> String:
+	var q := "\"" if text.contains("'") and not text.contains("\"") else "'"
+	text = text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+	return q + (text.replace("'", "\\'") if q == "'" else text) + q
