@@ -96,6 +96,13 @@ func _init() -> void:
 	refresh()
 
 
+## Pictures that were loaded in the background and never fetched would be left over when the game closes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for picture: String in _pictures:
+			_picture(picture)
+
+
 ## Stand here now, with the normal face.
 func place(at: Vector2, dir: int) -> void:
 	cell = at

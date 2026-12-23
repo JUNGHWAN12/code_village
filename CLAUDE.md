@@ -82,7 +82,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   Running the code `#unlock` (alone in the editor) sets that, `#lock` clears it. `always_open` keeps the levels of the
   review build open. Dev runs open everything unless `--locks` is given.
 - One run at a time: `start_run()` and `open_level()` do nothing while `_running`. Stop and "끝까지" end the movement on
-  the screen at once (`_finish_movements`), so after an `await` look at `_stop_requested` or `_leaving`.
+  the screen at once (`_finish_movements`), so after an `await` look at `_stop_requested` or `_leaving`. Wait with
+  `_pause()` or `_next_frame`, which also end when the game closes.
 - `_process` shows the running line, the values (`CodeInterpreter.visible_values()`) and the robot's face once per drawn
   frame. Conditions and assignments are written to the log only in step mode (`show_step`).
 - "빨리" (F7) runs without animation: commands go through `WorldHost._command` on `_world` (`_command_fast`).

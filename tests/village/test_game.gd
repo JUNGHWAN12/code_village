@@ -26,16 +26,22 @@ func run(t: SceneTree) -> void:
 	await test_hidden_map(t)
 	await test_replay_can_be_stopped(t)
 	await test_syntax_error(t)
+	await test_syntax_error_after_the_second_robot(t)
 	await test_error_in_a_run(t)
 	await test_values(t)
 	await test_step_log(t)
 	await test_faces(t)
+	await test_faces_in_a_fast_run(t)
 	await test_keys(t)
+	await test_run_keys_in_the_code(t)
+	await test_esc_in_the_code(t)
 	await test_test_commands(t)
 	await test_pressed_twice(t)
 	await test_step_then_go_on(t)
+	await test_keys_in_the_celebration(t)
 	await test_reset_in_a_move(t)
 	await test_finish_quickly(t)
+	await test_finish_in_a_turn(t)
 	await test_endless_loop(t)
 	await test_no_level_change_in_a_run(t)
 	await test_closed_in_a_run(t)
@@ -45,6 +51,7 @@ func run(t: SceneTree) -> void:
 	await test_hints_and_tips(t)
 	await test_input(t)
 	await _close()
+	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "game: the test folder is gone")
@@ -227,6 +234,17 @@ func test_syntax_error(t: SceneTree) -> void:
 	t._expect(_main.screen.request.tag_text() == "다시 볼까요" and _main.screen.request._mood == "worry", "game: the villager is worried")
 
 
+func test_syntax_error_after_the_second_robot(t: SceneTree) -> void:
+	await _start(t, "two")
+	_main._load_level(Levels.ALL.find_custom(func(level: Dictionary) -> bool: return "R" in "".join(level["map"])))
+	_main.screen.code.text = "a, b = robots()\nb.turn_left()\n"
+	await _main.start_run(false, true)
+	t._expect(_main._talker == 1, "game: the second robot got the last command")
+	_main.screen.code.text = "move(\n"
+	await _main.start_run(false)
+	t._expect(_robot().face_kind == "error" and _main.screen.stage.robot(1).face_kind == "idle", "game: the second robot has nothing to do with a syntax error")
+
+
 func test_error_in_a_run(t: SceneTree) -> void:
 	await _start(t, "error")
 	for fast: bool in [false, true]:
@@ -290,6 +308,17 @@ func test_faces(t: SceneTree) -> void:
 	t._expect(seen.has("1") and seen.has("2"), "game: numbers on the face %s" % [seen.keys()])
 
 
+## The face, like line and values, shows the moment that is drawn.
+func test_faces_in_a_fast_run(t: SceneTree) -> void:
+	await _start(t, "fastfaces")
+	await _open(t, STEP_3, "n = 0\nwhile n < 300:\n    n += 1\n    turn_left()\n")
+	var seen := {}
+	_robot().face_changed.connect(func(_kind: String, text: String) -> void: seen[text] = true)
+	await _main.start_run(false, true)
+	t._expect(seen.keys().any(func(text: String) -> bool: return text.is_valid_int()), "game: numbers on the face in a fast run %s" % [seen.keys()])
+	t._expect(_robot().face_kind == "error", "game: and at its end the face of the result")
+
+
 func test_keys(t: SceneTree) -> void:
 	await _start(t, "keys")
 	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
@@ -308,6 +337,8 @@ func test_keys(t: SceneTree) -> void:
 	await _until_done(t)
 	_press(t, KEY_ESCAPE)
 	t._expect(_robot().cell == Vector2(_main._world.goal), "game: Esc in the code leaves the village alone")
+	_press(t, KEY_F7)
+	await _until_done(t)
 	_main.screen.code.edit.release_focus()
 	_press(t, KEY_ESCAPE)
 	t._expect(_main.screen.request.tag_text() == "" and not _at_start(), "game: Esc first closes the message")
@@ -318,6 +349,52 @@ func test_keys(t: SceneTree) -> void:
 	t._expect(not _main._running, "game: no run behind the list")
 	_press(t, KEY_ESCAPE)
 	t._expect(not _main._list.visible, "game: Esc closes the list")
+
+
+func test_run_keys_in_the_code(t: SceneTree) -> void:
+	await _start(t, "runkeys")
+	var code := "move()\nturn_left()"
+	await _open(t, STEP_3, code)
+	for ctrl: bool in [false, true]:
+		_main.screen.code.edit.grab_focus()
+		_press(t, KEY_ENTER if ctrl else KEY_F5, ctrl)
+		t._expect(_main._running and _main.screen.code.text == code, "game: %s in the code runs it and adds no line" % ("Ctrl+Enter" if ctrl else "F5"))
+		await _until_done(t)
+	# After a syntax error the editor stays open for typing the whole time.
+	_main.screen.code.text = "move("
+	_press(t, KEY_ENTER, true)
+	t._expect(_main.screen.code._error_line == 0 and _main.screen.code.text == "move(", "game: also when the code has a mistake")
+
+
+func test_esc_in_the_code(t: SceneTree) -> void:
+	await _start(t, "esc")
+	await _open(t, STEP_3, "move()\n")
+	await _main.start_run(false, true)
+	var edit: CodeEdit = _main.screen.code.edit
+	edit.grab_focus()
+	edit.insert_text_at_caret("mo")
+	edit.request_code_completion(true)
+	t._expect(edit.get_code_completion_selected_index() >= 0, "game: the completion list is open")
+	_press(t, KEY_ESCAPE)
+	t._expect(edit.get_code_completion_selected_index() < 0 and _main.screen.request.tag_text() != "", "game: Esc in the code closes the completion list first")
+	_press(t, KEY_ESCAPE)
+	t._expect(_main.screen.request.tag_text() == "", "game: then the message")
+	_press(t, KEY_ESCAPE)
+	t._expect(_robot().cell == Vector2(2, 1) and edit.text == "move()\nmo", "game: and leaves the village alone")
+	# The pause before the second run, on the map that fails.
+	for typing: bool in [true, false]:
+		await _start(t, "esc_replay_%s" % typing)
+		await _open(t, STEP_6, FIRST_MAP_ONLY)
+		_main.start_run(false, true)
+		while not (_main._replay_pending and not _main._running):
+			await t.process_frame
+		if typing:
+			_main.screen.code.edit.grab_focus()
+		else:
+			_main.screen.code.edit.release_focus()
+		_press(t, KEY_ESCAPE)
+		await t.create_timer(1.4).timeout
+		t._expect(not _main._running and _log().count("실행!") == 1 and _main._map_index == 1, "game: Esc cancels the second run (in the code: %s)" % typing)
 
 
 func test_test_commands(t: SceneTree) -> void:
@@ -369,6 +446,21 @@ func test_step_then_go_on(t: SceneTree) -> void:
 	t._expect(_main._run_commands == 10, "game: and the fast button ends it")
 
 
+## The program is over by then, so there is nothing to go on with.
+func test_keys_in_the_celebration(t: SceneTree) -> void:
+	await _start(t, "celebration")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	for key: Key in [KEY_F5, KEY_F6]:
+		_main.start_run(true)
+		while _main._interpreting:
+			_main.screen.step_pressed.emit()
+			await t.process_frame
+		t._expect(_main._running and _main.screen._run.disabled, "game: nothing to go on with in the celebration")
+		_press(t, key)
+		t._expect(_main.screen.code.log_text().begins_with("성공!") and _main.screen._run.disabled, "game: %s there keeps the message -> %s" % [OS.get_keycode_string(key), _main.screen.code.log_text()])
+		await _until_done(t)
+
+
 func test_reset_in_a_move(t: SceneTree) -> void:
 	await _start(t, "reset")
 	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
@@ -400,6 +492,18 @@ func test_finish_quickly(t: SceneTree) -> void:
 	_main.screen.reset_pressed.emit()
 	await _frames(t, 1)
 	t._expect(not _main._running and _at_start(), "game: the start button cuts the celebration")
+
+
+func test_finish_in_a_turn(t: SceneTree) -> void:
+	await _start(t, "turn")
+	await _open(t, STEP_3, "face('W')\n")
+	_main.screen.speed = 0.5
+	_main.start_run(false)
+	await t.create_timer(0.1).timeout
+	t._expect(_main._running and _robot().direction == 2, "game: in the first of two turns")
+	_main.screen.fast_pressed.emit()
+	await _frames(t, 2)
+	t._expect(not _main._running and _robot().direction == 3, "game: the second turn without movement")
 
 
 func test_endless_loop(t: SceneTree) -> void:
@@ -449,13 +553,14 @@ func _saved(folder: String, index: int) -> String:
 
 
 func test_leaves_the_tree_in_a_run(t: SceneTree) -> void:
-	for step: bool in [false, true]:
+	for how: String in ["run", "step", "pause", "fast"]:
 		await _start(t, "leaves")
-		await _open(t, STEP_3, "while True:\n    turn_left()\n")
-		_main.start_run(step)
-		await _frames(t, 3)
+		await _open(t, STEP_3, "while True:\n    %s\n" % ("say('a')" if how == "pause" else "turn_left()"))
+		_main.start_run(how == "step", how == "fast")
+		await _frames(t, 1 if how == "fast" else 3)
+		t._expect(_main._running, "game: a run is on (%s)" % how)
 		t.root.remove_child(_main)
-		t._expect(not _main._running, "game: the run ends with the window (step %s)" % step)
+		t._expect(not _main._running, "game: the run ends with the window (%s)" % how)
 		_main.free()
 		_main = null
 
@@ -517,3 +622,24 @@ func test_input(t: SceneTree) -> void:
 	await _open(t, STEP_3, "x = input('이름? ')\n")
 	await _main.start_run(false)
 	t._expect(not _main._running and _main.screen.code.log_text().contains("더 받을 입력이 없어요"), "game: input() without an answer ends the run")
+
+
+## Starts the game itself with dev flags, in a user folder of its own.
+func test_dev_flags(t: SceneTree) -> void:
+	var folder := ProjectSettings.globalize_path(ROOT.path_join("dev"))
+	var out := []
+	var before := {}
+	for name: String in ["APPDATA", "XDG_DATA_HOME"]:
+		before[name] = OS.get_environment(name)
+		OS.set_environment(name, folder)
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--quit-after", "400", "--",
+			"--level=3", "--solve", "--fast"], out, true)
+	for name: String in before:
+		if before[name] == "":
+			OS.unset_environment(name)
+		else:
+			OS.set_environment(name, before[name])
+	t._expect(out[0].contains("DEV solved=true"), "game: runs with dev flags")
+	var saved := _bytes(folder).keys().filter(func(path: String) -> bool: return path.get_extension() in ["cfg", "bak", "tmp", "broken"])
+	t._expect(saved.is_empty(), "game: and writes no save %s" % [saved])
+	t._expect(not out[0].contains("ObjectDB instances"), "game: nothing is left over when it closes")

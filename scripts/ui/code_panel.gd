@@ -209,6 +209,11 @@ func insert(snippet: String, inline: bool) -> void:
 	edit.grab_focus()
 
 
+## The completion list is open.
+func completing() -> bool:
+	return edit.get_code_completion_selected_index() >= 0
+
+
 ## Whole lines that can be seen at once.
 func visible_lines() -> int:
 	return int((edit.size.y - TOP) / LINE)

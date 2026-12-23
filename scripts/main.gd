@@ -3,6 +3,7 @@ extends Control
 ## (run_command / show_step / ...). It draws nothing (LevelScreen does) and touches no save file (Progress does).
 
 signal step_advanced
+signal _next_frame  # or the game closes
 
 ## The review build keeps to its own folder; the players' saves stay as they are.
 const SAVE_FOLDER := "user://review/"
@@ -31,6 +32,7 @@ var _running: bool = false  # until the run is judged and celebrated
 var _interpreting: bool = false  # the program itself is running
 var _stop_requested: bool = false
 var _leaving: bool = false  # out of the tree, so nothing may wait or draw any more
+var _timer: SceneTreeTimer  # of the last _pause()
 var _step_mode: bool = false
 var _step_tokens: int = 0
 var _run_seed: int = 1  # random seed for the visible run; switches to a failing seed after a hidden check
@@ -102,6 +104,9 @@ func _notification(what: int) -> void:
 		_leaving = true
 		_stop_requested = true
 		step_advanced.emit()
+		_next_frame.emit()
+		if _timer != null:
+			_timer.timeout.emit()
 
 
 # --- Levels ---------------------------------------------------------------
@@ -151,6 +156,7 @@ func _reset_board() -> void:
 
 
 func _clear_run() -> void:
+	_talker = 0
 	_run_commands = 0
 	_run_ops = 0
 	_update_counts()
@@ -229,7 +235,6 @@ func start_run(step: bool, fast: bool = false) -> void:
 	_result = null
 	_new_result = null
 	_numbers.clear()
-	_talker = 0
 	_face_command = 0
 	screen.set_running(true, step)
 	_log("한 단계씩 실행해요. [한 단계]를 계속 눌러요." if step else "실행!")
@@ -251,7 +256,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_update_counts()
 	if result["ok"]:
 		# Stay in the running state until the celebration is done, so the player cannot start
-		# another run or switch levels in between.
+		# another run or switch levels in between. There is nothing left to go on with.
+		screen.set_running(true, false)
 		await _evaluate_finish(parsed["program"])
 	_running = false
 	if _leaving:
@@ -267,7 +273,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 	elif _replay_pending:
 		# Show the failing map/seed right away instead of leaving the player to press Run again.
 		_log("그 경우로 다시 실행해 볼게요.")
-		await get_tree().create_timer(REPLAY_PAUSE).timeout
+		await _pause(REPLAY_PAUSE)
 		if _replay_pending and not _running and not _leaving:
 			await start_run(false)
 
@@ -436,10 +442,18 @@ func _step_time() -> float:
 	return BASE_STEP_TIME / screen.speed
 
 
+## Ends early when the game closes, so that no run is left waiting.
+func _pause(seconds: float) -> void:
+	if not _leaving:
+		_timer = get_tree().create_timer(seconds)
+		await _timer.timeout
+
+
 # --- What the program is doing ----------------------------------------------
 
 ## Loops can run through thousands of lines between two frames, so only the state at this moment is shown.
 func _process(_delta: float) -> void:
+	_next_frame.emit()
 	if not _interpreting:
 		return
 	screen.values.show_values(_interp.visible_values())
@@ -448,8 +462,7 @@ func _process(_delta: float) -> void:
 		screen.code.mark_running(_line)
 	if _result != null:
 		screen.code.mark_result(_line, _result)
-	if not _fast:
-		_show_on_face()
+	_show_on_face()
 
 
 ## The robot's face shows the newest number or condition, until the command after it is over.
@@ -503,7 +516,7 @@ func input_line(prompt: String) -> Variant:
 	if answer != null:
 		_log(prompt + str(answer), "value")
 		if not _fast:
-			await get_tree().create_timer(maxf(0.4, _step_time() * 2.5)).timeout
+			await _pause(maxf(0.4, _step_time() * 2.5))
 	return answer
 
 
@@ -549,7 +562,7 @@ func run_command(name: String, line: int, robot: int = 0, args: Array = []) -> S
 		_fast_count += 1
 		if _fast_count % 25 == 0:
 			_sync_visuals()
-			await get_tree().process_frame  # keep the window responsive during long runs
+			await _next_frame  # keep the window responsive during long runs
 		return fast_message
 	_show_on_face()
 	var message: String = await _command(name, robot, args)
@@ -629,7 +642,7 @@ func _command(name: String, robot: int, args: Array) -> String:
 			if turns == 3:
 				await node.turn(-1, t * 0.7)
 			for i in (turns if turns < 3 else 0):
-				if not _stop_requested:
+				if not _stop_requested and not _fast:
 					await node.turn(1, t * 0.7)
 		"drop":
 			var err := _world.drop(robot, args[0])
@@ -660,13 +673,15 @@ func _command(name: String, robot: int, args: Array) -> String:
 			var err := _world.say(robot, args[0])
 			_sfx.play("say", 0.05)
 			_log("로봇: \"%s\"" % str(args[0]), "value")
-			await get_tree().create_timer(maxf(0.3, t * 1.5)).timeout
+			await _pause(maxf(0.3, t * 1.5))
+			if _leaving:
+				return ""
 			if err != "":
 				await node.shrug(t * 1.2)
 				return who + err
 			if had_door and not _world.doors.has(door):
 				_sfx.play("door")
-				await get_tree().create_timer(t).timeout
+				await _pause(t)
 		"wait":
 			_sfx.play("click")
 			await node.blink(t * 0.8)
@@ -679,7 +694,7 @@ func _on_run_pressed() -> void:
 	if not _running:
 		_replay_pending = false
 		start_run(false)
-	elif _step_mode:
+	elif _interpreting and _step_mode:
 		_step_mode = false
 		screen.set_running(true, false)
 		_log("이어서 실행해요.")
@@ -690,11 +705,11 @@ func _on_step_pressed() -> void:
 	if not _running:
 		_replay_pending = false
 		start_run(true)
-		return
-	_step_mode = true
-	_step_tokens += 1
-	screen.set_running(true, true)
-	step_advanced.emit()
+	elif _interpreting:
+		_step_mode = true
+		_step_tokens += 1
+		screen.set_running(true, true)
+		step_advanced.emit()
 
 
 ## Runs without animations, or finishes the current run without them.
@@ -754,15 +769,29 @@ func _input(event: InputEvent) -> void:
 		_on_run_pressed()
 	elif key.keycode == KEY_F6:
 		_on_step_pressed()
-	elif key.keycode == KEY_ESCAPE and (_running or not screen.code.edit.has_focus()):
-		# While typing code, Esc must not put the village back; it only closes the completion list.
-		if not _running and screen.request.tag_text() != "":
-			screen.request.back_to_request()
-		else:
-			_on_reset_pressed()
-	else:
+	elif key.keycode != KEY_ESCAPE or not _on_escape():
 		return
 	get_viewport().set_input_as_handled()
+
+
+## Stops the run, or else closes the hint or message, or else puts the village back. Returns false when the
+## editor should get the key: for its completion list, and because Esc while typing must not reset the village.
+func _on_escape() -> bool:
+	if _running:
+		_on_reset_pressed()
+		return true
+	if screen.code.completing():
+		return false
+	if _replay_pending:  # the pause before the second run
+		_replay_pending = false
+		_log("멈췄어요.")
+	if screen.request.tag_text() != "":
+		screen.request.back_to_request()
+	elif screen.code.edit.has_focus():
+		return false
+	else:
+		_on_reset_pressed()
+	return true
 
 
 func _log(text: String, kind: String = "info") -> void:
