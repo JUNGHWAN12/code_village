@@ -1,0 +1,519 @@
+extends RefCounted
+## The whole game in its real scene: running, judging, saving. Saves only inside user://test_game/.
+
+const ROOT := "user://test_game"
+const STEP_3 := 2  # levels 3, 6 and 24 as indexes
+const STEP_6 := 5
+const STEP_24 := 23
+const FIRST_MAP_ONLY := "move()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\n"
+const NOT_SAVED := "저장하지 못했어요. 선생님께 알려 주세요."
+
+var _main: Control
+
+
+func run(t: SceneTree) -> void:
+	RobotView.new().free()
+	for name: String in RobotView._pictures:
+		RobotView._picture(name)  # they load in the background, which must not end in the middle
+	var window := t.root.size
+	var smallest := t.root.min_size
+	var title := t.root.title
+	t.root.size = Vector2i(1600, 900)
+	var real := _real_saves()
+	_wipe(ROOT)
+	await test_first_start(t)
+	await test_solutions(t)
+	await test_hidden_map(t)
+	await test_replay_can_be_stopped(t)
+	await test_syntax_error(t)
+	await test_error_in_a_run(t)
+	await test_values(t)
+	await test_step_log(t)
+	await test_faces(t)
+	await test_keys(t)
+	await test_test_commands(t)
+	await test_pressed_twice(t)
+	await test_step_then_go_on(t)
+	await test_reset_in_a_move(t)
+	await test_finish_quickly(t)
+	await test_endless_loop(t)
+	await test_no_level_change_in_a_run(t)
+	await test_closed_in_a_run(t)
+	await test_leaves_the_tree_in_a_run(t)
+	await test_smaller_window_in_a_run(t)
+	await test_not_saved(t)
+	await test_hints_and_tips(t)
+	await test_input(t)
+	await _close()
+	t._expect(_real_saves() == real, "game: the players' files are as before")
+	_wipe(ROOT)
+	t._expect(not DirAccess.dir_exists_absolute(ROOT), "game: the test folder is gone")
+	t.root.size = window
+	t.root.min_size = smallest
+	t.root.title = title
+	await t.process_frame
+
+
+# --- Helpers --------------------------------------------------------------------
+
+
+## Starts the game with the saves in test_game/<folder>.
+func _start(t: SceneTree, folder: String) -> void:
+	await _close()
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.progress = Progress.new(ROOT.path_join(folder))
+	t.root.add_child(_main)
+	_main._sfx.muted = true
+	_main.screen.speed = 10.0
+	await t.process_frame
+
+
+func _close() -> void:
+	if _main != null:
+		var t := _main.get_tree()
+		_main.queue_free()
+		_main = null
+		await t.process_frame
+
+
+func _open(t: SceneTree, index: int, code: String) -> void:
+	_main.open_level(index)
+	_main.screen.code.text = code
+	await t.process_frame
+
+
+func _until_done(t: SceneTree) -> void:
+	var limit := Time.get_ticks_msec() + 20000
+	while (_main._running or _main._replay_pending) and Time.get_ticks_msec() < limit:
+		await t.process_frame
+
+
+func _frames(t: SceneTree, count: int) -> void:
+	for i in count:
+		await t.process_frame
+
+
+func _press(t: SceneTree, key: Key, ctrl: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.ctrl_pressed = ctrl
+	event.pressed = true
+	t.root.push_input(event)
+	event = event.duplicate()
+	event.pressed = false
+	t.root.push_input(event)
+
+
+func _log() -> String:
+	_main.screen.values._write_log()
+	return _main.screen.values.history_text()
+
+
+func _robot() -> RobotView:
+	return _main.screen.stage.robot(0)
+
+
+func _at_start() -> bool:
+	return _robot().cell == Vector2(_main._world.robots[0]) and _main._world.robots[0] == Vector2i(1, 1) and _main._world.collected == 0
+
+
+func _bytes(path: String) -> Dictionary:
+	var out := {}
+	if DirAccess.dir_exists_absolute(path):
+		for sub in DirAccess.get_directories_at(path):
+			out.merge(_bytes(path.path_join(sub)))
+		for file in DirAccess.get_files_at(path):
+			out[path.path_join(file)] = FileAccess.get_md5(path.path_join(file))
+	return out
+
+
+func _real_saves() -> Dictionary:
+	var out := _bytes("user://students")
+	out.merge(_bytes("user://removed"))
+	out.merge(_bytes("user://review"))
+	for file in ["progress.cfg", "settings.cfg"]:
+		out[file] = FileAccess.get_md5("user://" + file) if FileAccess.file_exists("user://" + file) else ""
+	return out
+
+
+func _wipe(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for sub in DirAccess.get_directories_at(path):
+		_wipe(path.path_join(sub))
+	for file in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
+
+
+# --- Checks ---------------------------------------------------------------------
+
+
+func test_first_start(t: SceneTree) -> void:
+	t._expect(load("res://scripts/main.gd").SAVE_FOLDER == "user://review/", "game: the review build has its own folder")
+	await _start(t, "first")
+	var p: Progress = _main.progress
+	t._expect(p.student_name() == "검수" and p.students().size() == 1, "game: the review student is there")
+	t._expect([STEP_3, STEP_6, STEP_24].all(p.unlocked) and not p.unlocked(STEP_3 + 1), "game: three levels are open")
+	t._expect(_main._level_index == STEP_3 and _main.screen.stage.plan.has("cell"), "game: starts with level 3")
+	t._expect(t.root.title == "코드 빌리지" and t.root.min_size == Vector2i(1280, 720), "game: title and smallest window")
+	t._expect(not _main.screen.cards._book.visible, "game: no book of commands yet")
+	await _open(t, STEP_6, Levels.ALL[STEP_6]["solution"])
+	await _main.start_run(false, true)
+	t._expect(p.star_mask(STEP_6) == 7, "game: level 6 solved")
+	await _start(t, "first")
+	p = _main.progress
+	t._expect(p.students().size() == 1 and p.student_name() == "검수" and p.star_mask(STEP_6) == 7, "game: the same student after a new start %s" % [p.students()])
+	t._expect(_main._level_index == STEP_6 and _main.screen.code.text == Levels.ALL[STEP_6]["solution"], "game: level and code are back")
+	_main.screen.list_pressed.emit()
+	t._expect(_main._list.visible and _main._list._rows.get_child_count() == 3, "game: the list has three levels")
+	_main._list._choose(STEP_24)
+	t._expect(_main._level_index == STEP_24 and not _main._list.visible, "game: opens from the list")
+
+
+func test_solutions(t: SceneTree) -> void:
+	for fast: bool in [false, true]:
+		await _start(t, "solutions_fast" if fast else "solutions")
+		for index: int in [STEP_3, STEP_6, STEP_24]:
+			await _open(t, index, Levels.ALL[index]["solution"])
+			await _main.start_run(false, fast)
+			var name := "game: %s%s" % [Levels.title(index), ", fast" if fast else ""]
+			t._expect(_main.progress.star_mask(index) == 7, "%s: three stars" % name)
+			t._expect(_robot().cell == Vector2(_main._world.goal), "%s: the robot is at the goal" % name)
+			t._expect(_main.screen.stage.trails().size() == (0 if fast else 3), "%s: wheel tracks" % name)
+			t._expect(_robot().face_kind == "happy" and _main.screen.stage._items.is_empty(), "%s: happy, and nothing lies there any more" % name)
+			t._expect(_main.screen.request.shown_text() == Dialogue.for_level(index)["success"].replace("[code]", "").replace("[/code]", ""), "%s: the villager is glad" % name)
+			t._expect(_main.screen.star_lines().all(func(s: Array) -> bool: return s[2] and not s[3]), "%s: the stars are painted" % name)
+			t._expect(_main.screen.code.log_text().begins_with("성공! 코드"), "%s: lines and count in the log" % name)
+			t._expect(_main.screen.code.editable and not _main._running, "%s: over" % name)
+
+
+func test_hidden_map(t: SceneTree) -> void:
+	await _start(t, "hidden")
+	await _open(t, STEP_6, FIRST_MAP_ONLY)
+	var worry := [false]
+	_main.screen.stage.villager.mood_changed.connect(func(kind: String) -> void: worry[0] = worry[0] or kind == "worry")
+	await _main.start_run(false)
+	t._expect(_main.progress.star_mask(STEP_6) == 0, "game: no star when another map fails")
+	t._expect(_main._map_index == 1 and _main.screen.meter().path_text() == "확인할 길 2 / 3", "game: the map that fails is open")
+	t._expect(_log().contains("그 경우로 다시 실행해 볼게요.") and _log().count("실행!") == 2, "game: and it ran there")
+	t._expect(worry[0] and _main.screen.request.tag_text() == "다시 볼까요", "game: the villager explains")
+	t._expect(not _main._running and _main.screen.code.editable, "game: the second run is over")
+	t._expect(_main.screen.code._error_line >= 0 and _main.screen.code._running_line == -1, "game: the wrong line is marked")
+	_main.open_level(STEP_3)
+	_main.open_level(STEP_6)
+	t._expect(_main._map_index == 0, "game: opened again it shows the first map")
+
+
+func test_replay_can_be_stopped(t: SceneTree) -> void:
+	await _start(t, "replay")
+	await _open(t, STEP_6, FIRST_MAP_ONLY)
+	_main.start_run(false, true)
+	while not (_main._replay_pending and not _main._running):
+		await t.process_frame
+	_main.screen.list_pressed.emit()
+	await t.create_timer(1.4).timeout
+	t._expect(not _main._running and _log().count("실행!") == 1, "game: no second run behind the list")
+	_main._list.close()
+
+
+func test_syntax_error(t: SceneTree) -> void:
+	await _start(t, "syntax")
+	await _open(t, STEP_3, "move(\n")
+	await _main.start_run(false)
+	t._expect(_main.screen.code._error_line == 0 and _at_start(), "game: wrong line marked, the robot stays")
+	t._expect(_main.screen.code.log_text().begins_with("1번째 줄: ") and not _main._running, "game: the message names the line")
+	t._expect(_main.screen.request.tag_text() == "다시 볼까요" and _main.screen.request._mood == "worry", "game: the villager is worried")
+
+
+func test_error_in_a_run(t: SceneTree) -> void:
+	await _start(t, "error")
+	for fast: bool in [false, true]:
+		await _open(t, STEP_3, "move()\nmove()\nmove()\nmove()\n")
+		await _main.start_run(false, fast)
+		var code: CodePanel = _main.screen.code
+		t._expect(code._error_line == 2 and code._running_line == -1, "game: only the wrong line is marked (fast %s)" % fast)
+		t._expect(code.edit.get_line_background_color(2) == CodePanel.ERROR_LINE, "game: in coral (fast %s)" % fast)
+		t._expect(_robot().face_kind == "error" and _robot().cell == Vector2(3, 1), "game: the robot stands where it bumped (fast %s)" % fast)
+		await _frames(t, 3)
+		t._expect(code._error_line == 2 and code._running_line == -1, "game: and it stays so (fast %s)" % fast)
+
+
+func test_values(t: SceneTree) -> void:
+	await _start(t, "values")
+	await _open(t, STEP_24, Levels.ALL[STEP_24]["solution"])
+	_main.start_run(true)
+	await _frames(t, 2)
+	t._expect(_main.screen.values.fitted() == ["count = {}"], "game: the value after one step %s" % [_main.screen.values.fitted()])
+	for i in 200:
+		if not _main._running:
+			break
+		_main.screen.step_pressed.emit()
+		await _frames(t, 1)
+	await _until_done(t)
+	t._expect(_main.screen.values.fitted().any(func(s: String) -> bool: return s.begins_with("count = {'apple': 2")), "game: the values stay after the run %s" % [_main.screen.values.fitted()])
+	_main.screen.reset_pressed.emit()
+	t._expect(_main.screen.values.fitted().is_empty() and _at_start(), "game: from the start again without values")
+
+
+## As in the approved picture: the line, its result and the log entry are there together.
+func test_step_log(t: SceneTree) -> void:
+	await _start(t, "log")
+	await _open(t, STEP_24, Levels.ALL[STEP_24]["solution"])
+	_main.start_run(true)
+	await _frames(t, 2)
+	var code: CodePanel = _main.screen.code
+	t._expect(code._running_line == 1 and code.result_text() == "참" and code.log_text() == "2번째 줄: not at_goal() → 참", "game: line, result, log -> %s" % code.log_text())
+	t._expect(_robot().face_text_shown == "참", "game: and the face")
+	_main.screen.step_pressed.emit()
+	await _frames(t, 2)
+	t._expect(code._running_line == 2 and code.result_text() == "", "game: the result goes with its line")
+	_main.screen.reset_pressed.emit()
+	await _until_done(t)
+
+
+func test_faces(t: SceneTree) -> void:
+	await _start(t, "faces")
+	await _open(t, STEP_6, Levels.ALL[STEP_6]["solution"])
+	_main.screen.speed = 2.0
+	var seen := {}
+	var see := func(_kind: String, text: String) -> void: seen[text] = true
+	_robot().face_changed.connect(see)
+	await _main.start_run(false)
+	t._expect(seen.has("참") and seen.has("거짓"), "game: both results on the face %s" % [seen.keys()])
+	t._expect(not _log().contains("→"), "game: no conditions in the log")
+	_main.screen.speed = 10.0
+	seen.clear()
+	await _open(t, STEP_3, "n = 0\nwhile n < 2:\n    n += 1\n    move()\nturn_right()\n")
+	await _main.start_run(false)
+	t._expect(seen.has("1") and seen.has("2"), "game: numbers on the face %s" % [seen.keys()])
+
+
+func test_keys(t: SceneTree) -> void:
+	await _start(t, "keys")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	for key: Array in [[KEY_F5, false], [KEY_ENTER, true], [KEY_F6, false], [KEY_F7, false]]:
+		_press(t, key[0], key[1])
+		if key[0] == KEY_F7:
+			await _until_done(t)
+			t._expect(_main.progress.star_mask(STEP_3) == 7 and _main.screen.stage.trails().is_empty(), "game: F7 runs fast")
+			continue
+		t._expect(_main._running and _main._step_mode == (key[0] == KEY_F6), "game: %s runs" % OS.get_keycode_string(key[0]))
+		_press(t, KEY_ESCAPE)
+		await _until_done(t)
+		t._expect(not _main._running and _at_start(), "game: Esc stops it")
+	_main.screen.code.edit.grab_focus()
+	_press(t, KEY_F7)
+	await _until_done(t)
+	_press(t, KEY_ESCAPE)
+	t._expect(_robot().cell == Vector2(_main._world.goal), "game: Esc in the code leaves the village alone")
+	_main.screen.code.edit.release_focus()
+	_press(t, KEY_ESCAPE)
+	t._expect(_main.screen.request.tag_text() == "" and not _at_start(), "game: Esc first closes the message")
+	_press(t, KEY_ESCAPE)
+	t._expect(_at_start(), "game: then it puts everything back")
+	_main.screen.list_pressed.emit()
+	_press(t, KEY_F5)
+	t._expect(not _main._running, "game: no run behind the list")
+	_press(t, KEY_ESCAPE)
+	t._expect(not _main._list.visible, "game: Esc closes the list")
+
+
+func test_test_commands(t: SceneTree) -> void:
+	await _start(t, "commands")
+	var p: Progress = _main.progress
+	await _open(t, STEP_3, "move()\n")
+	await _main.start_run(false, true)
+	for on: bool in [true, false]:
+		_main.screen.code.text = "#unlock" if on else " #lock\n"
+		_main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+		t._expect(p.code(STEP_3) == "move()\n", "game: the command is not saved on closing")
+		await _main.start_run(false)
+		t._expect(p.unlock_all() == on and p.unlocked(10) == on and not _main._running, "game: levels open: %s" % on)
+		t._expect(_main.screen.code.text == "move()\n" and p.code(STEP_3) == "move()\n", "game: the code is back")
+
+
+func test_pressed_twice(t: SceneTree) -> void:
+	await _start(t, "twice")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.start_run(false)
+	var before := Time.get_ticks_msec()
+	await _main.start_run(false)
+	_main.screen.run_pressed.emit()
+	t._expect(Time.get_ticks_msec() - before < 20 and _main._running, "game: the second press comes back at once")
+	await _until_done(t)
+	t._expect(_robot().cell == Vector2(_main._world.goal) and _main._run_commands == 10, "game: one run, %d commands" % _main._run_commands)
+	t._expect(_log().count("실행!") == 1, "game: one start in the log")
+
+
+func test_step_then_go_on(t: SceneTree) -> void:
+	await _start(t, "goon")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.start_run(true)
+	await t.create_timer(0.3).timeout
+	t._expect(_main._run_commands == 1 and _main._running and not _main.screen._run.disabled, "game: waits after one step")
+	_main.screen.run_pressed.emit()
+	t._expect(_main.screen._run.disabled, "game: goes on by itself")
+	await _until_done(t)
+	t._expect(_main.progress.star_mask(STEP_3) == 7, "game: to the end")
+	_main.start_run(false)
+	await t.create_timer(0.1).timeout
+	_main.screen.step_pressed.emit()
+	await t.create_timer(0.4).timeout
+	var count: int = _main._run_commands
+	await t.create_timer(0.2).timeout
+	t._expect(_main._running and count < 10 and _main._run_commands == count, "game: a step in a run makes it wait")
+	_main.screen.fast_pressed.emit()
+	await _until_done(t)
+	t._expect(_main._run_commands == 10, "game: and the fast button ends it")
+
+
+func test_reset_in_a_move(t: SceneTree) -> void:
+	await _start(t, "reset")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.screen.speed = 0.5
+	_main.start_run(false)
+	await t.create_timer(0.2).timeout
+	_main.screen.reset_pressed.emit()
+	t._expect(not _main._running and _at_start() and _main.screen.stage.trails().is_empty(), "game: back at once, in the middle of a move")
+	t._expect(_main.screen.code._running_line == -1 and _main.screen.code.editable, "game: and ready again")
+	t._expect(_main.screen.star_lines()[2][1] == "지금 0번", "game: the count starts anew")
+	_main.screen.speed = 10.0
+	await _main.start_run(false)
+	t._expect(_main.progress.star_mask(STEP_3) == 7, "game: the next run is a whole one")
+
+
+func test_finish_quickly(t: SceneTree) -> void:
+	await _start(t, "quickly")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.screen.speed = 0.5
+	_main.start_run(false)
+	await t.create_timer(0.2).timeout
+	_main.screen.fast_pressed.emit()
+	await _frames(t, 2)
+	t._expect(not _main._running and _main.progress.star_mask(STEP_3) == 7, "game: the rest without movement")
+	_main.screen.speed = 10.0
+	_main.start_run(false)
+	while _robot().face_kind != "happy":
+		await t.process_frame
+	_main.screen.reset_pressed.emit()
+	await _frames(t, 1)
+	t._expect(not _main._running and _at_start(), "game: the start button cuts the celebration")
+
+
+func test_endless_loop(t: SceneTree) -> void:
+	await _start(t, "endless")
+	await _open(t, STEP_3, "while True: pass")
+	for fast: bool in [false, true]:
+		await _main.start_run(false, fast)
+		t._expect(not _main._running and _main.screen.code.log_text().contains("너무 길어요"), "game: an endless loop ends")
+	_main.screen.code.text = "while True:\n    turn_left()\n"
+	_main.start_run(false, true)
+	await _until_done(t)
+	t._expect(_main.screen.code.log_text().contains("너무 길어요"), "game: also one with commands")
+
+
+func test_no_level_change_in_a_run(t: SceneTree) -> void:
+	await _start(t, "change")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.start_run(false)
+	_main.open_level(STEP_24)
+	_main.screen.list_pressed.emit()
+	t._expect(_main._level_index == STEP_3 and not _main._list.visible, "game: no other level in a run")
+	await _until_done(t)
+	_main.open_level(3)
+	t._expect(_main._level_index == 3, "game: a star opens the next one")
+	_main.open_level(STEP_24)
+	t._expect(_main._level_index == STEP_24 and _main.screen.code.text == Levels.ALL[STEP_24]["starter"], "game: after it, another one with its own code")
+	_main.open_level(30)
+	t._expect(_main._level_index == STEP_24, "game: a locked one stays closed")
+
+
+func test_closed_in_a_run(t: SceneTree) -> void:
+	await _start(t, "closed")
+	await _open(t, STEP_3, "move()\n# 끝\n")
+	_main.start_run(false)
+	_main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	t._expect(_saved("closed", STEP_3) == "move()\n# 끝\n", "game: closed in a run, the code is there")
+	await _until_done(t)
+	_main.screen.code.text = "turn_left()\n"
+	_main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	t._expect(_saved("closed", STEP_3) == "turn_left()\n", "game: also code that never ran")
+
+
+func _saved(folder: String, index: int) -> String:
+	var p := Progress.new(ROOT.path_join(folder))
+	p.open_student(p.students()[0]["id"])
+	return p.code(index)
+
+
+func test_leaves_the_tree_in_a_run(t: SceneTree) -> void:
+	for step: bool in [false, true]:
+		await _start(t, "leaves")
+		await _open(t, STEP_3, "while True:\n    turn_left()\n")
+		_main.start_run(step)
+		await _frames(t, 3)
+		t.root.remove_child(_main)
+		t._expect(not _main._running, "game: the run ends with the window (step %s)" % step)
+		_main.free()
+		_main = null
+
+
+func test_smaller_window_in_a_run(t: SceneTree) -> void:
+	await _start(t, "smaller")
+	await _open(t, STEP_6, Levels.ALL[STEP_6]["solution"])
+	_main.start_run(false)
+	await _frames(t, 5)
+	t.root.size = Vector2i(1280, 720)
+	await _until_done(t)
+	t._expect(_main.progress.star_mask(STEP_6) == 7 and _robot().cell == Vector2(_main._world.goal), "game: a smaller window does not stop a run")
+	t.root.size = Vector2i(1600, 900)
+	await _frames(t, 2)
+
+
+func test_not_saved(t: SceneTree) -> void:
+	await _start(t, "blocked")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	# A folder where the unfinished file goes: nothing can be written.
+	var path: String = ROOT.path_join("blocked/students/%s.cfg.tmp" % _main.progress.student_id())
+	DirAccess.make_dir_recursive_absolute(path.path_join("x"))
+	var count := [0]
+	_main.progress.save_failed.connect(func() -> void: count[0] += 1)
+	await _main.start_run(false)
+	t._expect(count[0] >= 2 and _log().count(NOT_SAVED) == 1, "game: %d failed writes, one message" % count[0])
+	t._expect(_robot().cell == Vector2(_main._world.goal) and _main.progress.star_mask(STEP_3) == 7, "game: and the run goes on")
+	DirAccess.remove_absolute(path.path_join("x"))
+	DirAccess.remove_absolute(path)
+	await _main.start_run(false, true)
+	t._expect(_log().count(NOT_SAVED) == 1 and _saved("blocked", STEP_3) == Levels.ALL[STEP_3]["solution"], "game: later it is saved after all")
+
+
+func test_hints_and_tips(t: SceneTree) -> void:
+	await _start(t, "hints")
+	await _open(t, STEP_6, "")
+	var tags: Array = []
+	for i in 4:
+		if i == 1:
+			_main.screen.stage.villager_pressed.emit()
+		else:
+			_main.screen.hint_pressed.emit()
+		tags.append(_main.screen.request.tag_text())
+	t._expect(tags == ["힌트 1/3", "힌트 2/3", "힌트 3/3", "힌트 3/3"], "game: hints one after another %s" % [tags])
+	await _open(t, STEP_3, "turn_left()\nturn_right()\n" + Levels.ALL[STEP_3]["solution"])
+	t._expect(_main._hint_stage == 0, "game: another level starts with its first hint")
+	await _main.start_run(false, true)
+	var text: String = _main.screen.request.shown_text()
+	t._expect(_main.progress.star_mask(STEP_3) == 1 and _main.screen.request.tag_text() == "다시 볼까요", "game: one star, and a tip")
+	t._expect(text.begins_with(Dialogue.for_level(STEP_3)["success"]) and text.length() > 40, "game: the tip -> %s" % text)
+	_main.screen.code.text = "move()\n"
+	await _main.start_run(false, true)
+	t._expect(_main.screen.request.tag_text() == "다시 볼까요" and _main.screen.request._mood == "worry", "game: not there yet")
+	t._expect(_main.screen.code.log_text() == "코드가 끝났지만 아직 목표에 도착하지 않았어요.", "game: the reason in the log")
+
+
+func test_input(t: SceneTree) -> void:
+	await _start(t, "input")
+	await _open(t, STEP_3, "x = input('이름? ')\n")
+	await _main.start_run(false)
+	t._expect(not _main._running and _main.screen.code.log_text().contains("더 받을 입력이 없어요"), "game: input() without an answer ends the run")

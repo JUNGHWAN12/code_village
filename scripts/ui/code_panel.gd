@@ -108,6 +108,7 @@ func _set_up_edit() -> void:
 	clear.content_margin_right = 4
 	for state in ["normal", "read_only", "focus"]:
 		edit.add_theme_stylebox_override(state, clear)
+	edit.clip_contents = true  # else the number of a line that is cut off stands in the log line
 	edit.placeholder_text = "여기에 코드를 적어요. 예: move()"
 	edit.caret_blink = true
 	edit.scroll_past_end_of_file = false

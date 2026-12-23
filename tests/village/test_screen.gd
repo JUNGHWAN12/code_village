@@ -214,6 +214,7 @@ func test_windows(t: SceneTree) -> void:
 
 
 func test_fold(t: SceneTree) -> void:
+	t._expect(_screen.code.edit.clip_contents, "a line that is cut off does not reach into the log line")
 	_open(24)
 	var text := _screen.code.text
 	_button("접기").pressed.emit()

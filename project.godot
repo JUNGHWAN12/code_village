@@ -13,23 +13,20 @@ config_version=5
 config/name="Code Village"
 config/description="Coding puzzle prototype: write code to guide a robot through a Slavic village."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [filesystem]
 
 import/blender/enabled=false
-
-[gui]
-
-theme/custom="res://ui/theme.tres"
 
 [importer_defaults]
 
@@ -41,11 +38,8 @@ texture={
 
 locale/include_text_server_data=true
 
-[physics]
-
-3d/physics_engine="Jolt Physics"
-
 [rendering]
 
 rendering_device/driver.windows="d3d12"
-anti_aliasing/quality/msaa_3d=2
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

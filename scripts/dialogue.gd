@@ -8,69 +8,57 @@ extends RefCounted
 ## style in FAIL, with {left} (apples left) and {line} (line number) filled in.
 ## "star_hints" (optional): {"lines" / "steps" / "ops": text} said about a missed star on this level,
 ## instead of the speaker's general line in STAR.
-## Use [code]...[/code] for code; SpeechBubble.format() colors it.
+## Use [code]...[/code] for code; Paper.rich() sets it in the code font.
 
-## look: outfit parts of the villager FBX (see Villager.setup). style: key into FAIL.
+## The keys are also the names of the pictures (assets/sprites.json). style: key into FAIL.
 const CAST: Dictionary = {
 	"granny": {
 		"name": "과수원 마르타 할머니",
 		"style": "granny",
-		"look": {"model": "female", "parts": ["Bandana_01a", "Dress_03", "Hair_01a"], "item": "I_bucket"},
 	},
 	"ivan": {
 		"name": "양치기 이반",
 		"style": "polite",
-		"look": {"model": "male", "parts": ["Eyebrows_01a", "Hair_01b", "Shirt_01a", "Shoes_01b", "Trousers_01a", "Vest_01b"], "item": "I_Villager_Rake_01a"},
 	},
 	"boris": {
 		"name": "대장장이 보리스",
 		"style": "gruff",
-		"look": {"model": "male", "parts": ["Beard_01a", "Moustache_01c", "Eyebrows_01a", "Shirt_01a", "Shoes_01c", "Trousers_01b", "Vest_02a"], "item": "I_Villager_Hammer_01a"},
 	},
 	"vera": {
 		"name": "측량사 베라",
 		"style": "polite",
-		"look": {"model": "female", "parts": ["Dress_02", "Hair_01b"], "item": ""},
 	},
 	"toma": {
 		"name": "우체부 토마",
 		"style": "polite",
-		"look": {"model": "male", "parts": ["Eyebrows_01a", "Hut_01b", "Moustache_01b", "Shirt_01a", "Shoes_01a", "Trousers_01a", "Vest_01a"], "item": "I_Villager_Box_01a"},
 	},
 	"natasha": {
 		"name": "축제 준비위원 나타샤",
 		"style": "polite",
-		"look": {"model": "female", "parts": ["Bandana_02a", "Dress_04"], "item": "I_Broom"},
 	},
 	"mikhail": {
 		"name": "탐험가 미하일",
 		"style": "gruff",
-		"look": {"model": "male", "parts": ["Beard_01a", "Eyebrows_01a", "Hair_01b", "Shirt_01a", "Shoes_01c", "Trousers_01a", "Vest_02c"], "item": "I_Villager_Axe_01a"},
 	},
 	"olga": {
 		"name": "시장 상인 올가",
 		"style": "polite",
-		"look": {"model": "female", "parts": ["Bandana_01b", "Dress_04", "Hair_01a"], "item": ""},
 	},
 	"petra": {
 		"name": "도서관 사서 페트라",
 		"style": "polite",
-		"look": {"model": "female", "parts": ["Bandana_02a", "Dress_02", "Hair_01a"], "item": ""},
 	},
 	"igor": {
 		"name": "마구간지기 이고르",
 		"style": "gruff",
-		"look": {"model": "male", "parts": ["Eyebrows_01a", "Hair_01a", "Moustache_01b", "Shirt_01a", "Shoes_01b", "Trousers_01b", "Vest_02b"], "item": "I_Villager_Bucket_01a"},
 	},
 	"anna": {
 		"name": "요리사 안나",
 		"style": "polite",
-		"look": {"model": "female", "parts": ["Dress_01", "Hair_01b"], "item": "I_kettle_01a"},
 	},
 	"vlad": {
 		"name": "촌장 블라드",
 		"style": "chief",
-		"look": {"model": "male", "parts": ["Beard_01a", "Hut_01a", "Moustache_01c", "Shirt_01a", "Shoes_01c", "Trousers_01b", "Vest_02b"], "item": "I_mechanic_key"},
 	},
 }
 
