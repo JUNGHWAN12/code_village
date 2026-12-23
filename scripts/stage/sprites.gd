@@ -7,6 +7,9 @@ extends RefCounted
 const FOLDER: String = "res://assets/sprites/"
 const INDEX: String = "res://assets/sprites.json"
 
+## What tint.gdshader draws of a picture: all of it, or the toy or its shadow alone.
+enum Part { WHOLE, TOY, SHADOW }
+
 static var _index: Dictionary = {}
 
 
@@ -25,6 +28,19 @@ static func rect(name: String, foot: Vector2, cell: float, size: float = 1.0) ->
 	var picture := info(name)
 	var scale: float = cell * size / picture["cell"]
 	return Rect2(foot - picture["foot"] * scale, Vector2(picture["w"], picture["h"]) * scale)
+
+
+## Makes `sprite` draw `part` of the picture `name`, or of others in the same frame, with the foot on its position.
+static func prepare(sprite: Sprite2D, name: String, part: Part) -> void:
+	var picture := info(name)
+	sprite.texture = texture(name)
+	sprite.centered = false
+	sprite.offset = -picture["foot"]
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://scripts/stage/tint.gdshader")
+	paint.set_shader_parameter("part", part)
+	paint.set_shader_parameter("ground", picture["foot"].y / picture["h"])
+	sprite.material = paint
 
 
 static func _all() -> Dictionary:

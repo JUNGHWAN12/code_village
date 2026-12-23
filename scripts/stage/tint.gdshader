@@ -2,6 +2,7 @@ shader_type canvas_item;
 // Colors the paint of a toy, and parts the toy from the shadow in the same picture: the toy can hop
 // and lean while its shadow stays on the ground. Lay the TOY over the SHADOW and the picture is whole again.
 
+// As Sprites.Part.
 const int WHOLE = 0;
 const int TOY = 1;
 const int SHADOW = 2;

@@ -25,25 +25,19 @@ var _toy := Sprite2D.new()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for sprite: Sprite2D in [_shadow, _toy]:
-		sprite.centered = false
-		sprite.material = ShaderMaterial.new()
-		sprite.material.shader = preload("res://scripts/stage/tint.gdshader")
-		add_child(sprite)
-	_toy.material.set_shader_parameter("part", 1)  # TOY
-	_shadow.material.set_shader_parameter("part", 2)  # SHADOW
+	add_child(_shadow)
+	add_child(_toy)
 
 
 ## Shows the villager with this CAST key (dialogue.gd), calm. Nothing is drawn while there is no picture.
 func setup(name_in_cast: String) -> void:
 	who = name_in_cast
-	var info := Sprites.info(who)
-	for sprite: Sprite2D in [_shadow, _toy]:
-		sprite.texture = null
-		if not info.is_empty():
-			sprite.texture = Sprites.texture(who)
-			sprite.offset = -info["foot"]
-			sprite.material.set_shader_parameter("ground", info["foot"].y / info["h"])
+	if Sprites.info(who).is_empty():
+		_shadow.texture = null
+		_toy.texture = null
+	else:
+		Sprites.prepare(_shadow, who, Sprites.Part.SHADOW)
+		Sprites.prepare(_toy, who, Sprites.Part.TOY)
 	_talking = false
 	mood("idle")
 	refresh()
@@ -95,4 +89,5 @@ func _pose() -> void:
 	_toy.position.y = -_lift * cell_size
 	_toy.rotation_degrees = _lean
 	_toy.scale = _shadow.scale * Vector2(1.0, _squash)
-	_shadow.material.set_shader_parameter("strength", 1.0 - _lift)
+	if _shadow.material != null:
+		_shadow.material.set_shader_parameter("strength", 1.0 - _lift)

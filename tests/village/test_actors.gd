@@ -36,13 +36,20 @@ func _robot(t: SceneTree) -> RobotView:
 	return robot
 
 
-## Calls `look` on every frame until the movement is over.
-func _watch(t: SceneTree, movement: Callable, look: Callable) -> void:
+## Runs a movement in steps of 1/60 s, however slow this computer is, and calls `look` while it runs.
+## Returns the seconds it took.
+func _watch(robot: RobotView, movement: Callable, look: Callable) -> float:
 	var over := [false]
 	_follow(movement, func() -> void: over[0] = true)
-	while not over[0]:
-		look.call()
-		await t.process_frame
+	look.call()
+	robot._tween.pause()
+	var steps := 0
+	while not over[0] and steps < 600:
+		robot._tween.custom_step(1.0 / 60.0)
+		steps += 1
+		if not over[0]:
+			look.call()
+	return steps / 60.0
 
 
 func _follow(movement: Callable, then: Callable) -> void:
@@ -117,11 +124,14 @@ func test_place(t: SceneTree) -> void:
 	t._expect(is_equal_approx(wide, Sprites.rect("robot_090", Vector2.ZERO, 50.0, 1.16).size.x), "actors: refresh() sizes the pictures -> %.1f" % wide)
 
 	# A new window size in the middle of a move must not send the robot elsewhere.
-	_note(robot.move_to.bind(Vector2(2, 3), 0.1), "resized")
-	await t.process_frame
+	_note(robot.move_to.bind(Vector2(2, 3), 0.5), "resized")
+	while robot._at.x < 1.2:
+		await t.process_frame
 	robot.cell_size = 100.0
 	robot.to_screen = func(cell: Vector2) -> Vector2: return cell * TILE
 	robot.refresh()
+	t._expect(robot._at.x < 1.95 and robot.position.is_equal_approx(robot._at * TILE) and robot._toy.position.y < robot._toy_y(),
+			"actors: resized between two cells -> cell %s at %s" % [robot._at, robot.position])
 	while not "resized" in _done:
 		await t.process_frame
 	t._expect(_off(robot, Vector2(2, 3)) == "", "actors: resized during a move -> %s" % _off(robot, Vector2(2, 3)))
@@ -135,7 +145,7 @@ func test_turn(t: SceneTree) -> void:
 			"actors: left from north -> %d %s" % [robot.direction, _shown(robot)])
 	var angles: Array[float] = []
 	var tilts: Array[float] = []
-	await _watch(t, robot.turn.bind(1, 0.2), func() -> void:
+	_watch(robot, robot.turn.bind(1, 0.2), func() -> void:
 		angles.append(robot.angle)
 		tilts.append(robot._head.rotation_degrees))
 	var grows := angles.size() > 3 and angles[0] >= 270.0 and angles[-1] <= 360.0
@@ -161,14 +171,16 @@ func test_movements(t: SceneTree) -> void:
 
 	var hops: Array[float] = []
 	var shadows: Array[float] = []
-	await _watch(t, robot.move_to.bind(Vector2(3, 1), 0.3), func() -> void:
+	_watch(robot, robot.move_to.bind(Vector2(3, 1), 0.3), func() -> void:
 		hops.append(robot._toy_y() - robot._toy.position.y)
 		shadows.append(robot._shadow.position.y))
+	t._expect(robot._air_shadow.modulate.a == 0.0 and robot._shadow.material.get_shader_parameter("strength") == 1.0,
+			"actors: at rest only the shadow of the picture")
 	t._expect(hops.max() > 5.0 and hops.max() <= 7.01, "actors: the hop is 7%% of a cell -> %.2f px of 100" % hops.max())
 	t._expect(shadows.max() == 0.0 and shadows.min() == 0.0, "actors: the shadow stays on the ground")
 
 	var xs: Array[float] = []
-	await _watch(t, robot.bump.bind(0.2), func() -> void: xs.append(robot.position.x))
+	_watch(robot, robot.bump.bind(0.2), func() -> void: xs.append(robot.position.x))
 	t._expect(xs.max() > 305.0 and xs.max() < 350.0, "actors: bump() goes ahead, not into the next cell -> %.0f" % xs.max())
 	robot.queue_free()
 
@@ -185,17 +197,19 @@ func test_celebrate(t: SceneTree) -> void:
 	var arrows := {}
 	var bodies := {}
 	var heights: Array[float] = []
-	var began := Time.get_ticks_msec()
-	await _watch(t, robot.celebrate, func() -> void:
+	var cut_out := [0]  # frames high in the air that still show the shadow with the wheels cut out
+	var took := _watch(robot, robot.celebrate, func() -> void:
 		arrows[_shown_arrow(robot)] = true
 		bodies[_shown(robot)] = true
-		heights.append(robot._toy_y() - robot._toy.position.y))
-	var took := Time.get_ticks_msec() - began
+		heights.append(robot._toy_y() - robot._toy.position.y)
+		if heights[-1] > 10.0 and (robot._shadow.material.get_shader_parameter("strength") > 0.0 or robot._air_shadow.modulate.a < 0.6):
+			cut_out[0] += 1)
+	t._expect(cut_out[0] == 0, "actors: one soft shadow in the air -> %d frames without" % cut_out[0])
 	var hops := 0
 	for i in range(1, heights.size() - 1):
 		if heights[i] > 5.0 and heights[i] >= heights[i - 1] and heights[i] > heights[i + 1]:
 			hops += 1
-	t._expect(took > 1000 and took < 1500, "actors: celebrate() takes 1.2 s -> %d ms" % took)
+	t._expect(absf(took - 1.2) < 0.03, "actors: celebrate() takes 1.2 s -> %.2f" % took)
 	t._expect(hops == 2, "actors: two hops -> %d" % hops)
 	t._expect(arrows.size() >= 20 and bodies.size() == 1, "actors: only the arrow goes round -> %d arrows, %d bodies" % [arrows.size(), bodies.size()])
 	t._expect(_off(robot, Vector2(2, 1)) == "" and _shown_arrow(robot) == "arrow_090", "actors: celebrate() ends in place -> %s" % _off(robot, Vector2(2, 1)))
@@ -273,7 +287,7 @@ func test_faces(t: SceneTree) -> void:
 	t._expect(seen == [["error", ""], ["idle", ""]], "actors: a bump shows, the next move clears it -> %s" % [seen])
 	seen.clear()
 	var open: Array[float] = []
-	await _watch(t, robot.blink.bind(0.4), func() -> void: open.append(robot._face.open))
+	_watch(robot, robot.blink.bind(0.4), func() -> void: open.append(robot._face.open))
 	t._expect(seen.is_empty() and open.min() < 0.3 and robot._face.open == 1.0, "actors: blink() closes the eyes and opens them -> %.2f" % open.min())
 	robot.show_face("happy")
 	robot.place(Vector2.ZERO, 0)
@@ -302,6 +316,7 @@ func test_letters(t: SceneTree) -> void:
 		var middle: float = robot._tag.position.x + robot._tag.size.x / 2
 		t._expect(absf(middle) < 1.0 and robot._tag.size.x < size * 0.9, "actors: the tag is under the robot -> %.1f, %.0f wide" % [middle, robot._tag.size.x])
 	var paper: StyleBoxFlat = robot._tag.get_theme_stylebox("normal")
+	t._expect(paper.shadow_size == 0, "actors: the name tag is flat paper")
 	var contrast := Paper.contrast(paper.bg_color, robot._tag.get_theme_color("font_color"))
 	t._expect(contrast >= 4.5 and paper.bg_color.a == 1.0, "actors: name tag contrast -> %.1f" % contrast)
 	t._expect(robot._tag.get_theme_font("font") == Paper.font("title"), "actors: name tag font")

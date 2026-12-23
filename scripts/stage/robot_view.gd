@@ -18,6 +18,14 @@ const FRAMES := 360 / FRAME
 const WHEELS := 45.0  # where the front wheels touch the ground
 const NECK := -44.0
 
+## The shadow of a robot in the air: a soft oval as wide and as dark as the shadows in the pictures, which
+## have the shape of the wheels cut out. From the foot, in pixels of the pictures.
+const SHADOW_COLOR := Color("#222626")
+const AIR_SHADOW_MIDDLE := Vector2(36, -35)
+const AIR_SHADOW_RADIUS := Vector2(140, 97)
+const AIR_SHADOW_TURN := -40.0
+const AIR_SHADOW_FROM := 0.1  # cells above the ground where it has taken over
+
 ## Lengths in cells, angles in degrees.
 const HOP := 0.07
 const HEAD_TILT := 6.0
@@ -51,7 +59,8 @@ var _head_shift: Vector2  # in cells
 var _tween: Tween
 var _started: int  # movements so far
 
-var _shadow := Sprite2D.new()
+var _shadow := Sprite2D.new()  # the one in the picture
+var _air_shadow := Sprite2D.new()  # takes over during a hop
 var _toy := Node2D.new()  # everything but the shadow; turns and shrinks about the wheels
 var _body := Sprite2D.new()
 var _head := Node2D.new()  # turns about the neck
@@ -64,20 +73,16 @@ var _tag := Label.new()
 func _init() -> void:
 	_load_ahead()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var foot: Vector2 = Sprites.info("robot_head")["foot"]
-	for sprite: Sprite2D in [_shadow, _body, _skull, _arrow]:
-		sprite.centered = false
-		sprite.offset = -foot
-	for sprite: Sprite2D in [_shadow, _body, _skull]:
-		sprite.material = ShaderMaterial.new()
-		sprite.material.shader = preload("res://scripts/stage/tint.gdshader")
-		sprite.material.set_shader_parameter("ground", foot.y / Sprites.info("robot_head")["h"])
-	_body.material.set_shader_parameter("part", 1)  # TOY
-	_shadow.material.set_shader_parameter("part", 2)  # SHADOW
+	Sprites.prepare(_shadow, "robot_000", Sprites.Part.SHADOW)
+	Sprites.prepare(_body, "robot_000", Sprites.Part.TOY)
+	Sprites.prepare(_skull, "robot_head", Sprites.Part.WHOLE)
+	Sprites.prepare(_arrow, "arrow_000", Sprites.Part.WHOLE)
 	_skull.material.set_shader_parameter("mask", Sprites.texture("robot_head_m"))
-	_skull.texture = Sprites.texture("robot_head")
+	_air_shadow.texture = _soft_patch()
+	_air_shadow.rotation_degrees = AIR_SHADOW_TURN
 
 	add_child(_shadow)
+	add_child(_air_shadow)
 	add_child(_toy)
 	_toy.add_child(_body)
 	_toy.add_child(_head)
@@ -201,7 +206,8 @@ func show_face(kind: String, text: String = "") -> void:
 func refresh() -> void:
 	for sprite: Sprite2D in [_shadow, _body, _skull, _arrow]:
 		sprite.scale = Vector2.ONE * _scale()
-	_toy.position.y = _toy_y()
+	_air_shadow.position = AIR_SHADOW_MIDDLE * _scale()
+	_air_shadow.scale = AIR_SHADOW_RADIUS * 2.0 / _air_shadow.texture.get_size() * _scale()
 	for sprite: Sprite2D in [_skull, _arrow]:
 		sprite.position.y = -NECK * _scale()
 	_body.position.y = -_toy_y()
@@ -301,7 +307,9 @@ func _pose() -> void:
 	_toy.scale = Vector2(1.0, _squash)
 	_head.position = _neck() + _head_shift * cell_size
 	_head.rotation_degrees = _head_tilt
-	_shadow.material.set_shader_parameter("strength", 1.0 - _lift)
+	var in_air := smoothstep(0.0, AIR_SHADOW_FROM, _lift)
+	_shadow.material.set_shader_parameter("strength", 1.0 - in_air)
+	_air_shadow.modulate.a = in_air * (1.0 - _lift)
 	var body := "robot_" + frame_for(angle)
 	_body.texture = _picture(body)
 	_shadow.texture = _body.texture
@@ -324,6 +332,23 @@ func _neck() -> Vector2:
 	return Vector2(0, (NECK - WHEELS) * _scale())
 
 
+static func _soft_patch() -> Texture2D:
+	var fade := Gradient.new()
+	fade.offsets = [0.0, 0.5, 0.65, 0.8, 0.9, 1.0]
+	var colors: PackedColorArray = []
+	for alpha: float in [0.38, 0.37, 0.3, 0.17, 0.06, 0.0]:
+		colors.append(Color(SHADOW_COLOR, alpha))
+	fade.colors = colors
+	var out := GradientTexture2D.new()
+	out.gradient = fade
+	out.width = 128
+	out.height = 128
+	out.fill = GradientTexture2D.FILL_RADIAL
+	out.fill_from = Vector2(0.5, 0.5)
+	out.fill_to = Vector2(1.0, 0.5)
+	return out
+
+
 func _fit_tag() -> void:
 	var letters := maxi(16, roundi(cell_size * 0.19))
 	var card := StyleBoxFlat.new()
@@ -333,9 +358,6 @@ func _fit_tag() -> void:
 	card.content_margin_right = letters * 0.4
 	card.content_margin_top = 1
 	card.content_margin_bottom = 1
-	card.shadow_color = Color(Paper.INK, 0.35)
-	card.shadow_size = 2
-	card.shadow_offset = Vector2(0, 1)
 	_tag.add_theme_stylebox_override("normal", card)
 	_tag.add_theme_font_size_override("font_size", letters)
 	_tag.size = card.get_minimum_size() + Paper.font("title").get_string_size(_tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters)
