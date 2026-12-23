@@ -28,7 +28,9 @@ const PYTHON_MORE := [
 			"Counter({'x': [Counter({'x': [...], 'y': 1})], 'y': 1})"],
 	["from collections import Counter\nprint(Counter({'a': 1, 'b': 3, 'c': 1, 'd': 3}), Counter())",
 			"Counter({'b': 3, 'd': 3, 'a': 1, 'c': 1}) Counter()"],
-	["from collections import Counter\nc = Counter()\nc['x'] = [1]\nc['y'] = [2]\nprint(c)", "Counter({'y': [2], 'x': [1]})"],
+	["from collections import Counter\nc = Counter()\nc['y'] = [1, 2]\nc['z'] = [0.5]\nprint(c)", "Counter({'y': [1, 2], 'z': [0.5]})"],
+	["from collections import Counter\nc = Counter()\nc['x'] = True\nc['y'] = 2\nc['z'] = False\nc['w'] = 1.5\nprint(c)",
+			"Counter({'y': 2, 'w': 1.5, 'x': True, 'z': False})"],
 	["from collections import Counter\nc = Counter()\nc['x'] = 'a'\nc['y'] = 2\nprint(c)", "Counter({'x': 'a', 'y': 2})"],
 ]
 
@@ -51,6 +53,7 @@ func run(t: SceneTree) -> void:
 	await test_deep(t)
 	test_short(t)
 	test_short_is_bounded(t)
+	test_big_counters(t)
 	await test_outside_functions(t)
 	await test_inside_functions(t)
 	await test_inside_methods(t)
@@ -170,6 +173,29 @@ func test_short_is_bounded(t: SceneTree) -> void:
 	t._expect(CodeInterpreter.short_repr(twice).length() < 5000, "values: a list doubled 40 times stays short")
 
 
+## A Counter whose counts go up: 0, 1, 2, ... so the most common one comes last.
+func _rising(size: int) -> Dictionary:
+	var data := {}
+	for i in size:
+		data["i%d" % i] = [i, i]
+	return {"kind": "dict", "counter": true, "data": data}
+
+
+## Finding the most common entries means looking at all of them, so a short text does that only for
+## RANKED_ENTRIES in all. Written in full, a Counter is always in order.
+func test_big_counters(t: SceneTree) -> void:
+	var most: int = CodeInterpreter.RANKED_ENTRIES
+	var fits := _rising(most)
+	var big := _rising(most + 1)
+	var got := CodeInterpreter.short_repr(fits, 1)
+	t._expect(got == "Counter({%d: %d, … %d개})" % [most - 1, most - 1, most], "values: the most common first -> %s" % got)
+	got = CodeInterpreter.short_repr(big, 1)
+	t._expect(got == "Counter({0: 0, … %d개})" % (most + 1), "values: a bigger Counter as it comes -> %s" % got)
+	got = CodeInterpreter.short_repr([fits, fits], 2)
+	t._expect(got.count("Counter({%d:" % (most - 1)) == 1 and got.count("Counter({0:") == 1, "values: one allowance for the whole text -> %s" % got)
+	t._expect(CodeInterpreter._repr(big).begins_with("Counter({%d: %d, %d: %d, " % [most, most, most - 1, most - 1]), "values: in full always in order")
+
+
 func test_outside_functions(t: SceneTree) -> void:
 	t._expect(CodeInterpreter.new().visible_values() == {"scope": "", "values": []}, "values: nothing before the first run")
 	var r := await _see("count = {'apple': 1}\ndef f():\n    pass\nimport math")
@@ -214,6 +240,27 @@ func test_fast(t: SceneTree) -> void:
 			CodeInterpreter.short_repr(e["value"])
 	var ms := await _best_ms(read)
 	t._expect(interp.visible_values()["values"].size() == 2 and ms < 5.0, "values: two big values are read in %.2f ms (< 5)" % ms)
+	var a: Array = range(9999)
+	var ones := {}
+	var lists := {}
+	for i in 9999:
+		ones["i%d" % i] = [i, 1]
+	for i in 12:
+		lists["i%d" % i] = [i, a]
+	var counter := {"kind": "dict", "counter": true, "data": ones}
+	var of_lists := {"kind": "dict", "counter": true, "data": lists}
+	var many: Array = []
+	var many_of_lists: Array = []
+	var many_rising: Array = []
+	for i in 12:
+		many.append(counter)
+		many_of_lists.append(of_lists)
+		many_rising.append(_rising(CodeInterpreter.RANKED_ENTRIES / 12))
+	var cases := {"a big Counter": counter, "a rising Counter": _rising(9999), "12 big Counters": many,
+			"12 rising Counters": many_rising, "a Counter of big lists": of_lists, "12 Counters of big lists": many_of_lists}
+	for name in cases:
+		ms = await _best_ms(func() -> void: CodeInterpreter.short_repr(cases[name]))
+		t._expect(ms < 5.0, "values: %s is shortened in %.2f ms (< 5)" % [name, ms])
 	var program: Array = interp.parse(BIG + "repeat 50:\n    c = b")["program"]
 	var result: Array = [{}]
 	var whole := func() -> void: result[0] = await interp.run(program, WorldHost.new(world))

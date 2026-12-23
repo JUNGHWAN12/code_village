@@ -127,6 +127,7 @@ const MAX_STEPS: int = 5000
 const MAX_DEPTH: int = 30
 const MAX_LIST: int = 10000
 const MAX_NESTING: int = 2000  # lists inside each other that _write() follows; Python gives up somewhere too
+const RANKED_ENTRIES: int = 1000  # Counter entries one short_repr() call may put in order
 const BOX_KINDS: PackedStringArray = ["tuple", "dict", "set", "deque"]  # values that hold other values, besides lists
 ## Values visible_values() leaves out: names of code, not something the robot remembers.
 const CODE_KINDS: PackedStringArray = [
@@ -5299,7 +5300,9 @@ static func _repr(v: Variant) -> String:
 
 
 ## Like Python, but at most `max_items` items of a list, tuple, dict or set (then "… 10개", how many there
-## are) and `max_text` letters of a text. It never looks at what it leaves out, so a huge value is fast.
+## are) and `max_text` letters of a text. It does not look at what it leaves out, so a huge value is fast.
+## Only a Counter needs all its entries, to start with the most common. A call looks at RANKED_ENTRIES of
+## them in all; a Counter that goes over that is written in the order its entries came.
 ## A value that branches at every level stops after about 16 * max_items items in all (at least 200).
 static func short_repr(v: Variant, max_items: int = 12, max_text: int = 60) -> String:
 	return _write(v, maxi(max_items, 0), maxi(max_text, 0))
@@ -5311,7 +5314,9 @@ static func _write(v: Variant, max_items: int, max_text: int) -> String:
 	if not _is_box(v):
 		return _leaf(v, max_text)
 	var left := maxi(200, 16 * max_items) if max_items >= 0 else 1 << 62
-	var open: Array = [_box(v, max_items)]  # the values being written, outermost first
+	var rankable := RANKED_ENTRIES if max_items >= 0 else 1 << 62
+	var open: Array = [_box(v, max_items, rankable)]  # the values being written, outermost first
+	rankable -= int(open[0]["ranked"])
 	var out: PackedStringArray = [open[0]["open"]]
 	while not open.is_empty():
 		var top: Dictionary = open.back()
@@ -5330,7 +5335,8 @@ static func _write(v: Variant, max_items: int, max_text: int) -> String:
 			elif open.size() >= MAX_NESTING or _is_open(item, open):
 				out.append(_loop_text(item))
 			else:
-				inner = _box(item, max_items)
+				inner = _box(item, max_items, rankable)
+				rankable -= int(inner["ranked"])
 				break
 		if not inner.is_empty():
 			top["at"] = at
@@ -5350,9 +5356,10 @@ static func _is_box(v: Variant) -> bool:
 
 
 ## What _write() needs to write a list, tuple, dict, set or deque: the text around it, the first
-## `max_items` items (all below 0), how many there are, and which one comes next ("at").
-static func _box(v: Variant, max_items: int) -> Dictionary:
-	var box := {"value": v, "open": "[", "close": "]", "items": [], "count": 0, "at": 0, "pairs": false}
+## `max_items` items (all below 0), how many there are, and which one comes next ("at"). A Counter of at
+## most `rankable` entries is put in order; "ranked" is how many entries that took.
+static func _box(v: Variant, max_items: int, rankable: int) -> Dictionary:
+	var box := {"value": v, "open": "[", "close": "]", "items": [], "count": 0, "at": 0, "pairs": false, "ranked": 0}
 	var kind := "list" if v is Array else String(v["kind"])
 	if kind == "set" or kind == "dict":
 		var data: Dictionary = v["data"]
@@ -5368,8 +5375,11 @@ static func _box(v: Variant, max_items: int) -> Dictionary:
 			return box
 		box["pairs"] = true
 		box["count"] = 2 * data.size()
+		var in_order: bool = v.get("counter", false) and data.size() <= rankable
+		if in_order:
+			box["ranked"] = data.size()
 		var flat: Array = []
-		for pair in (_most_common(data, most) if v.get("counter", false) else _first_values(data, most)):
+		for pair in (_most_common(data, most) if in_order else _first_values(data, most)):
 			flat.append_array(pair)
 		box["items"] = flat
 		if v.get("counter", false):
@@ -5403,18 +5413,14 @@ static func _first_values(data: Dictionary, most: int) -> Array:
 
 
 ## The first `most` pairs of a Counter: most common first, equal counts in the order they came.
-## Counts that cannot be compared stay in that order too, like in Python.
+## When a count is not a number, all of them stay in that order.
 static func _most_common(data: Dictionary, most: int) -> Array:
 	var best: Array = []
 	var counts: Array = []  # of the pairs in `best`
-	var checked := false
 	for k in data:
-		var count = data[k][1]
-		if typeof(count) != TYPE_INT and typeof(count) != TYPE_FLOAT:
-			if not checked and not _comparable(data.values().map(func(p: Array) -> Variant: return p[1])):
-				return _first_values(data, most)
-			checked = true
-			count = _num(count)
+		if not _is_num(data[k][1]):
+			return _first_values(data, most)
+		var count = _num(data[k][1])
 		var hi := best.size()
 		if hi >= most and (most == 0 or not counts[-1] < count):
 			continue
@@ -5431,18 +5437,6 @@ static func _most_common(data: Dictionary, most: int) -> Array:
 			best.pop_back()
 			counts.pop_back()
 	return best
-
-
-## Numbers only, texts only, or flat lists of one of these.
-static func _comparable(values: Array, lists: bool = true) -> bool:
-	if values.all(func(x: Variant) -> bool: return _is_num(x)) or values.all(func(x: Variant) -> bool: return x is String):
-		return true
-	if not lists or not values.all(func(x: Variant) -> bool: return x is Array):
-		return false
-	var flat: Array = []
-	for list in values:
-		flat.append_array(list)
-	return _comparable(flat, false)
 
 
 ## True when `v` is being written already. Python looks into a Counter once more before it stops.
