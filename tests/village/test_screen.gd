@@ -192,6 +192,23 @@ func test_windows(t: SceneTree) -> void:
 	t._expect(_near(_screen.code.get_global_rect(), LEFT, 152, 592, 794) and _screen.stage.area == Rect2(672, 206, 905, 940),
 			"5:4: editor and village take the height %s %s" % [_screen.code.get_global_rect(), _screen.stage.area])
 	t._expect(_button("실행").global_position.y == 1156 and _screen.values.global_position.y == 1156, "5:4: buttons and values at the foot")
+	# A screen that opens in such a window looks like one that was resized to it.
+	for window: Vector2i in [Vector2i(1707, 900), Vector2i(1600, 1280)]:
+		t.root.size = window
+		await t.process_frame
+		var fresh := LevelScreen.new()
+		t.root.add_child(fresh)
+		await t.process_frame
+		var places: Array = []
+		for screen: LevelScreen in [_screen, fresh]:
+			screen.show_level(23, Levels.star_goals(Levels.ALL[23], 0, 0), 0)
+			var found: Array = []
+			for part: Control in screen.find_children("*", "Control", true, false):
+				if part.is_visible_in_tree() and not screen.stage.is_ancestor_of(part):
+					found.append([part.get_class(), part.get_global_rect()])
+			places.append(found)
+		t._expect(places[0] == places[1], "%s: a new screen has everything in the same place" % window)
+		fresh.free()
 	t.root.size = Vector2i(1600, 900)
 	await t.process_frame
 

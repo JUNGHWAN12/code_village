@@ -87,6 +87,7 @@ func _init() -> void:
 	for part: Control in [_title, _button, _rest, _history, _sheet]:
 		add_child(part)
 	resized.connect(_lay_out)
+	tree_entered.connect(_lay_out)  # a size set before is not told by `resized`
 	clear()
 	_lay_out()
 
