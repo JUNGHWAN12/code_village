@@ -18,13 +18,10 @@ const FRAMES := 360 / FRAME
 const WHEELS := 45.0  # where the front wheels touch the ground
 const NECK := -44.0
 
-## The shadow of a robot in the air: a soft oval as wide and as dark as the shadows in the pictures, which
-## have the shape of the wheels cut out. From the foot, in pixels of the pictures.
-const SHADOW_COLOR := Color("#222626")
+## The shadow in the air (Sprites.AirShadow), like the mean shadow of the pictures.
 const AIR_SHADOW_MIDDLE := Vector2(36, -35)
 const AIR_SHADOW_RADIUS := Vector2(140, 97)
 const AIR_SHADOW_TURN := -40.0
-const AIR_SHADOW_FROM := 0.1  # cells above the ground where it has taken over
 
 ## Lengths in cells, angles in degrees.
 const HOP := 0.07
@@ -60,7 +57,7 @@ var _tween: Tween
 var _started: int  # movements so far
 
 var _shadow := Sprite2D.new()  # the one in the picture
-var _air_shadow := Sprite2D.new()  # takes over during a hop
+var _air_shadow := Sprites.AirShadow.new(AIR_SHADOW_MIDDLE, AIR_SHADOW_RADIUS, AIR_SHADOW_TURN)
 var _toy := Node2D.new()  # everything but the shadow; turns and shrinks about the wheels
 var _body := Sprite2D.new()
 var _head := Node2D.new()  # turns about the neck
@@ -68,6 +65,7 @@ var _skull := Sprite2D.new()
 var _face := Face.new()
 var _arrow := Sprite2D.new()
 var _tag := Label.new()
+var _tag_at: Vector2  # from the foot
 
 
 func _init() -> void:
@@ -78,8 +76,6 @@ func _init() -> void:
 	Sprites.prepare(_skull, "robot_head", Sprites.Part.WHOLE)
 	Sprites.prepare(_arrow, "arrow_000", Sprites.Part.WHOLE)
 	_skull.material.set_shader_parameter("mask", Sprites.texture("robot_head_m"))
-	_air_shadow.texture = _soft_patch()
-	_air_shadow.rotation_degrees = AIR_SHADOW_TURN
 
 	add_child(_shadow)
 	add_child(_air_shadow)
@@ -186,6 +182,12 @@ func set_name_tag(text: String) -> void:
 	_fit_tag()
 
 
+## Draws the name on another layer (in the same place as this robot's parent), where no robot covers it.
+func put_name_on(layer: Node2D) -> void:
+	_tag.reparent(layer, false)
+	_pose()
+
+
 ## Kinds: "idle", "happy", "error" and "text" (what face_text() gives; without a text the eyes come back).
 func show_face(kind: String, text: String = "") -> void:
 	if kind != "text":
@@ -206,8 +208,7 @@ func show_face(kind: String, text: String = "") -> void:
 func refresh() -> void:
 	for sprite: Sprite2D in [_shadow, _body, _skull, _arrow]:
 		sprite.scale = Vector2.ONE * _scale()
-	_air_shadow.position = AIR_SHADOW_MIDDLE * _scale()
-	_air_shadow.scale = AIR_SHADOW_RADIUS * 2.0 / _air_shadow.texture.get_size() * _scale()
+	_air_shadow.fit(_scale())
 	for sprite: Sprite2D in [_skull, _arrow]:
 		sprite.position.y = -NECK * _scale()
 	_body.position.y = -_toy_y()
@@ -302,14 +303,13 @@ static func _there_and_back(t: float, turning: float) -> float:
 
 func _pose() -> void:
 	position = to_screen.call(_at)
+	_place_tag()
 	_toy.position = Vector2(0, _toy_y() - _lift * cell_size)
 	_toy.rotation_degrees = _lean
 	_toy.scale = Vector2(1.0, _squash)
 	_head.position = _neck() + _head_shift * cell_size
 	_head.rotation_degrees = _head_tilt
-	var in_air := smoothstep(0.0, AIR_SHADOW_FROM, _lift)
-	_shadow.material.set_shader_parameter("strength", 1.0 - in_air)
-	_air_shadow.modulate.a = in_air * (1.0 - _lift)
+	_air_shadow.take_over(_shadow, _lift)
 	var body := "robot_" + frame_for(angle)
 	_body.texture = _picture(body)
 	_shadow.texture = _body.texture
@@ -332,23 +332,6 @@ func _neck() -> Vector2:
 	return Vector2(0, (NECK - WHEELS) * _scale())
 
 
-static func _soft_patch() -> Texture2D:
-	var fade := Gradient.new()
-	fade.offsets = [0.0, 0.5, 0.65, 0.8, 0.9, 1.0]
-	var colors: PackedColorArray = []
-	for alpha: float in [0.38, 0.37, 0.3, 0.17, 0.06, 0.0]:
-		colors.append(Color(SHADOW_COLOR, alpha))
-	fade.colors = colors
-	var out := GradientTexture2D.new()
-	out.gradient = fade
-	out.width = 128
-	out.height = 128
-	out.fill = GradientTexture2D.FILL_RADIAL
-	out.fill_from = Vector2(0.5, 0.5)
-	out.fill_to = Vector2(1.0, 0.5)
-	return out
-
-
 func _fit_tag() -> void:
 	var letters := maxi(16, roundi(cell_size * 0.19))
 	var card := StyleBoxFlat.new()
@@ -361,7 +344,12 @@ func _fit_tag() -> void:
 	_tag.add_theme_stylebox_override("normal", card)
 	_tag.add_theme_font_size_override("font_size", letters)
 	_tag.size = card.get_minimum_size() + Paper.font("title").get_string_size(_tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters)
-	_tag.position = Vector2(-_tag.size.x / 2, _toy_y() - letters * 0.15).round()
+	_tag_at = Vector2(-_tag.size.x / 2, _toy_y() - letters * 0.5).round()
+	_place_tag()
+
+
+func _place_tag() -> void:
+	_tag.position = _tag_at if _tag.get_parent() == self else _tag_at + position
 
 
 ## All pictures of the turns take 0.4 s to load: in the background, so that no turn stutters.

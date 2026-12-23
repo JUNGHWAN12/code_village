@@ -10,7 +10,10 @@ const INDEX: String = "res://assets/sprites.json"
 ## What tint.gdshader draws of a picture: all of it, or the toy or its shadow alone.
 enum Part { WHOLE, TOY, SHADOW }
 
+const SHADOW_COLOR := Color("#222626")  # as in art/ink.py
+
 static var _index: Dictionary = {}
+static var _soft_patch: GradientTexture2D
 
 
 static func texture(name: String) -> Texture2D:
@@ -51,3 +54,51 @@ static func _all() -> Dictionary:
 			picture["foot"] = Vector2(picture["foot"][0], picture["foot"][1])
 			picture["box"] = Rect2(box[0], box[1], box[2], box[3])
 	return _index
+
+
+## A round patch of shadow that fades out at the edge.
+static func soft_patch() -> Texture2D:
+	if _soft_patch == null:
+		var fade := Gradient.new()
+		fade.offsets = [0.0, 0.5, 0.65, 0.8, 0.9, 1.0]
+		var colors: PackedColorArray = []
+		for alpha: float in [0.38, 0.37, 0.3, 0.17, 0.06, 0.0]:
+			colors.append(Color(SHADOW_COLOR, alpha))
+		fade.colors = colors
+		_soft_patch = GradientTexture2D.new()
+		_soft_patch.gradient = fade
+		_soft_patch.width = 128
+		_soft_patch.height = 128
+		_soft_patch.fill = GradientTexture2D.FILL_RADIAL
+		_soft_patch.fill_from = Vector2(0.5, 0.5)
+		_soft_patch.fill_to = Vector2(1.0, 0.5)
+	return _soft_patch
+
+
+## The shadow of a toy in the air: a soft oval as wide and as dark as the shadow in its picture, which has the
+## shape of the toy cut out. Lengths from the foot, in pixels of the pictures.
+class AirShadow:
+	extends Sprite2D
+
+	const FROM := 0.1  # cells above the ground where it has taken over
+
+	var _middle: Vector2
+	var _radius: Vector2
+
+	func _init(middle: Vector2, radius: Vector2, turned: float) -> void:
+		_middle = middle
+		_radius = radius
+		texture = Sprites.soft_patch()
+		rotation_degrees = turned
+		modulate.a = 0.0
+
+	## `pixels` of the screen for one pixel of the pictures.
+	func fit(pixels: float) -> void:
+		position = _middle * pixels
+		scale = _radius * 2.0 / texture.get_size() * pixels
+
+	## From the shadow in the picture, for a toy this many cells above the ground.
+	func take_over(on_ground: Sprite2D, height: float) -> void:
+		var in_air := smoothstep(0.0, FROM, height)
+		on_ground.material.set_shader_parameter("strength", 1.0 - in_air)
+		modulate.a = in_air * (1.0 - height)

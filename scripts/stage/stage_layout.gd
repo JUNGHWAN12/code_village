@@ -86,6 +86,7 @@ var _rng := RandomNumberGenerator.new()
 ## {"cell": float, "origin": Vector2, "follow": bool, "box": Rect2i, "path": Array[Vector2i],
 ##  "props": [{"sprite": String, "at": Vector2, "size": float}],   back to front; "at" in cells, on the ground
 ##  "villager": Vector2 (in cells), "roads": Array[PackedVector2Array] (screen, from a door to the path),
+##  "seed": int (for whatever else is up to chance in this village),
 ##  "numbers": bool, "fog": Array[Vector2i], "coast": PackedVector2Array (screen, closed),
 ##  "pond": Rect2 (screen, empty = none)}
 ## "path" has the cells with a board; a signpost stands on grass and is only kept free.
@@ -114,7 +115,8 @@ static func villager_name(level: int) -> String:
 
 
 func _plan(map_rows: Array, chapter: int, level: int, map: int, area: Rect2) -> Dictionary:
-	_rng.seed = chapter * 10000 + level * 10 + map
+	var seed_value := chapter * 10000 + level * 10 + map
+	_rng.seed = seed_value
 	_read(map_rows)
 	var w := _box.size.x
 	var h := _box.size.y
@@ -141,6 +143,7 @@ func _plan(map_rows: Array, chapter: int, level: int, map: int, area: Rect2) -> 
 		"cell": _cell, "origin": _origin, "follow": follow, "box": _box, "path": _path,
 		"props": _props(), "villager": _in_cells(_first("villager").foot), "roads": _roads,
 		"numbers": _numbers, "fog": _fog(number), "coast": _coast(), "pond": _pond,
+		"seed": seed_value,
 	}
 
 

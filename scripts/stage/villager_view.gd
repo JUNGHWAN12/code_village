@@ -8,6 +8,10 @@ signal mood_changed(kind: String)
 const MOODS: Array[String] = ["idle", "talk", "happy", "worry"]
 const HOP := 0.13  # of a cell
 const HAPPY_SECONDS := 2.0  # two hops and a rest
+## The shadow in the air (Sprites.AirShadow), like the shadows of the pictures.
+const AIR_SHADOW_MIDDLE := Vector2(48, -52)
+const AIR_SHADOW_RADIUS := Vector2(160, 82)
+const AIR_SHADOW_TURN := -45.0
 
 ## Set, then call refresh(). The node itself stands where the feet are.
 var cell_size: float = StageLayout.BIGGEST_CELL
@@ -20,12 +24,14 @@ var _lift: float  # in cells
 var _lean: float  # in degrees
 var _squash: float = 1.0
 var _shadow := Sprite2D.new()
+var _air_shadow := Sprites.AirShadow.new(AIR_SHADOW_MIDDLE, AIR_SHADOW_RADIUS, AIR_SHADOW_TURN)
 var _toy := Sprite2D.new()
 
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_shadow)
+	add_child(_air_shadow)
 	add_child(_toy)
 
 
@@ -38,6 +44,7 @@ func setup(name_in_cast: String) -> void:
 	else:
 		Sprites.prepare(_shadow, who, Sprites.Part.SHADOW)
 		Sprites.prepare(_toy, who, Sprites.Part.TOY)
+	_air_shadow.visible = _toy.texture != null
 	_talking = false
 	mood("idle")
 	refresh()
@@ -60,6 +67,7 @@ func talk(on: bool) -> void:
 ## After `cell_size` changed.
 func refresh() -> void:
 	_shadow.scale = Vector2.ONE * cell_size / StageLayout.PICTURE_CELL
+	_air_shadow.fit(_shadow.scale.x)
 	_pose()
 
 
@@ -90,4 +98,4 @@ func _pose() -> void:
 	_toy.rotation_degrees = _lean
 	_toy.scale = _shadow.scale * Vector2(1.0, _squash)
 	if _shadow.material != null:
-		_shadow.material.set_shader_parameter("strength", 1.0 - _lift)
+		_air_shadow.take_over(_shadow, _lift)

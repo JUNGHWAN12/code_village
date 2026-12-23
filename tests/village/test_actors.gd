@@ -364,6 +364,7 @@ func test_villager(t: SceneTree) -> void:
 	var happy := await _range(t, olga, 1.0)
 	t._expect(happy["high"] > 5.0 and idle["high"] < 0.5, "actors: hops when happy -> %.1f px, still %.1f px" % [happy["high"], idle["high"]])
 	t._expect(olga._shadow.position == Vector2.ZERO, "actors: the villager's shadow stays on the ground")
+	t._expect(happy["cut_out"] == 0 and idle["cut_out"] == 0, "actors: one soft shadow under a hopping villager -> %d frames without" % happy["cut_out"])
 	olga.mood("worry")
 	await _range(t, olga, 0.5)
 	var worry := await _range(t, olga, 0.5)
@@ -375,13 +376,18 @@ func test_villager(t: SceneTree) -> void:
 	olga.free()
 
 
-## What a villager does for a while: the lowest height (1 = full), the highest hop in px, the biggest lean in degrees.
+## What a villager does for a while: the lowest height (1 = full), the highest hop in px, the biggest lean in degrees,
+## and the frames with the wrong shadow: the picture's in the air, or the soft one on the ground.
 func _range(t: SceneTree, villager: VillagerView, seconds: float) -> Dictionary:
-	var out := {"low": 1.0, "high": 0.0, "tilt": 0.0}
+	var out := {"low": 1.0, "high": 0.0, "tilt": 0.0, "cut_out": 0}
 	var until := Time.get_ticks_msec() + seconds * 1000
 	while Time.get_ticks_msec() < until:
 		await t.process_frame
 		out["low"] = minf(out["low"], villager._toy.transform.y.length() / villager._shadow.scale.y)
 		out["high"] = maxf(out["high"], -villager._toy.position.y)
 		out["tilt"] = maxf(out["tilt"], absf(villager._toy.rotation_degrees))
+		var strength: float = villager._shadow.material.get_shader_parameter("strength")
+		var soft := villager._air_shadow.modulate.a
+		if (villager._lift > 0.11 and (strength > 0.0 or soft < 0.6)) or (villager._lift < 0.001 and (strength < 0.99 or soft > 0.01)):
+			out["cut_out"] += 1
 	return out

@@ -1,0 +1,251 @@
+extends RefCounted
+## The village on the screen: what is on the boards, the wheel tracks, the lawn, the robots and the view that
+## follows. Only the state is looked at, not the pictures.
+
+const AREA := Rect2(664, 206, 905, 560)
+
+var _world := GridWorld.new()
+
+
+func run(t: SceneTree) -> void:
+	RobotView.new().free()
+	for name: String in RobotView._pictures:
+		RobotView._picture(name)  # they load in the background, which must not end in the middle
+	var window := t.root.size
+	t.root.size = Vector2i(1600, 900)
+	var stage := Stage.new()
+	stage.area = AREA
+	t.root.add_child(stage)
+	await test_items(t, stage)
+	test_goal(t, stage)
+	test_trail(t, stage)
+	await test_again(t, stage)
+	test_lawn(t, stage)
+	await test_robots(t, stage)
+	await test_follow(t, stage)
+	await test_new_area(t, stage)
+	await test_unfinished_levels(t, stage)
+	stage.queue_free()
+	t.root.size = window
+	await t.process_frame
+
+
+## Opens a level by the number players see, with map 1, 2, ...
+func _open(stage: Stage, number: int, map: int = 1) -> void:
+	var level: int = Levels.order()[number - 1]
+	_world.load_level(Levels.for_map(Levels.ALL[level], map - 1))
+	stage.show_map(_world, level, map - 1)
+
+
+## {"apple": 2, ...}: the pictures of things to pick up.
+func _shown(stage: Stage) -> Dictionary:
+	var kinds := {}
+	for toy: Stage.Toy in stage._items.values():
+		kinds[toy.picture] = kinds.get(toy.picture, 0) + 1
+	return kinds
+
+
+func _nodes(node: Node) -> int:
+	var count := 1
+	for child in node.get_children(true):
+		count += _nodes(child)
+	return count
+
+
+func _wait(t: SceneTree, seconds: float) -> void:
+	await t.create_timer(seconds).timeout
+
+
+func test_items(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	t._expect(_shown(stage) == {"apple": 2, "carrot": 2, "corn": 2}, "stage: level 24 has six things -> %s" % _shown(stage))
+	var at := Vector2i(2, 1)
+	t._expect(_world.apples.has(at), "stage: there is something at (2, 1)")
+	var toy: Stage.Toy = stage._items[at]
+	var there := toy.position
+	t._expect(there == StageLayout.point(stage.plan, at), "stage: a thing lies in the middle of its board")
+	stage.collect(at)
+	stage.collect(Vector2i(0, 0))
+	t._expect(stage._items.size() == 5 and not stage._items.has(at), "stage: collect() takes one away -> %d" % stage._items.size())
+	var highest := there.y
+	while is_instance_valid(toy) and not toy.is_queued_for_deletion():
+		highest = minf(highest, toy.position.y)
+		await t.process_frame
+	t._expect(highest < there.y - 20.0, "stage: it jumps up on its way to the robot -> %.0f px" % (there.y - highest))
+	stage.reset(_world)
+	t._expect(_shown(stage) == {"apple": 2, "carrot": 2, "corn": 2}, "stage: reset() brings it back -> %s" % _shown(stage))
+
+	stage.collect(at)
+	stage.reset(_world)
+	t._expect(stage._items.size() == 6 and stage._flying.get_children().all(func(n: Node) -> bool: return n.is_queued_for_deletion()),
+			"stage: reset() while one is in the air")
+
+	var cells: Array = _world.apples.keys()
+	_world.apples.erase(cells[0])
+	_world.apples.erase(cells[3])
+	_world.robots[0] = cells[3]
+	_world.dirs[0] = 2
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	stage.sync(_world)
+	t._expect(stage._items.size() == 4 and not stage._items.has(cells[0]) and not stage._items.has(cells[3]),
+			"stage: sync() after a fast run -> %d things" % stage._items.size())
+	t._expect(stage.robot(0).cell == Vector2(cells[3]) and stage.robot(0).direction == 2, "stage: sync() moves the robot")
+	t._expect(stage.trails().is_empty(), "stage: a fast run leaves no tracks")
+	_world.reset()
+
+
+func test_goal(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	var flags := stage._things.get_children().filter(func(n: Node) -> bool: return n is Stage.Toy and n.picture == "flag")
+	t._expect(flags.size() == 1 and flags[0].position == StageLayout.point(stage.plan, _world.goal), "stage: a flag on the goal")
+	t._expect(stage._ring.goals == _world.goals, "stage: a ring on the goal")
+
+
+func test_trail(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	t._expect(stage.trails() == [{"from": Vector2i(1, 1), "to": Vector2i(2, 1), "alpha": 0.8}], "stage: one track -> %s" % [stage.trails()])
+	for x in [2, 3, 4]:
+		stage.trail(Vector2i(x, 1), Vector2i(x + 1, 1))
+	var shades := stage.trails().map(func(track: Dictionary) -> float: return track["alpha"])
+	t._expect(shades == [0.38, 0.58, 0.8], "stage: the last three tracks, the oldest faintest -> %s" % [shades])
+	t._expect(stage.trails()[0]["from"] == Vector2i(2, 1) and stage.trails()[2]["to"] == Vector2i(5, 1), "stage: the oldest is gone")
+	stage.reset(_world)
+	t._expect(stage.trails().is_empty(), "stage: no tracks after reset()")
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	stage.clear_trail()
+	t._expect(stage.trails().is_empty(), "stage: clear_trail()")
+
+	# The dots stay on the board: the gap is 0.45 of a cell or less, the neighbor starts at 0.5.
+	for path: Array in [[Vector2i.RIGHT, Vector2i.RIGHT], [Vector2i.RIGHT, Vector2i.UP], [Vector2i.UP, Vector2i.LEFT],
+			[Vector2i.DOWN, Vector2i.UP], [Vector2i.ZERO, Vector2i.DOWN]]:
+		var far := 0.0
+		var dots: PackedVector2Array = Stage.Tracks.dots(path[0], path[1])
+		for dot in dots:
+			far = maxf(far, maxf(absf(dot.x), absf(dot.y)))
+		t._expect(dots.size() >= 8 and far < 0.45, "stage: tracks %s stay on the board -> %.2f, %d dots" % [path, far, dots.size()])
+
+
+func test_again(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	await t.process_frame
+	var before := _nodes(stage)
+	_open(stage, 24)
+	await t.process_frame
+	t._expect(_nodes(stage) == before, "stage: the same map again leaves nothing behind -> %d, %d nodes" % [before, _nodes(stage)])
+
+
+func test_lawn(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 6)
+	var lawn := stage._lawn
+	var painted := lawn.paint_count
+	stage.reset(_world)
+	stage.sync(_world)
+	t._expect(lawn.paint_count == painted, "stage: reset() and sync() do not paint the lawn again")
+	t._expect(lawn.rect.encloses(AREA), "stage: the lawn fills the area -> %s" % lawn.rect)
+	t._expect(lawn.size == Vector2i(lawn.rect.size), "stage: a pixel of the lawn is a pixel of the screen -> %s" % lawn.size)
+	t._expect(lawn.render_target_update_mode != SubViewport.UPDATE_ALWAYS, "stage: the lawn is painted once")
+	lawn.paint(stage.plan, AREA, 1.5)
+	t._expect(absf(lawn.size.x - lawn.rect.size.x * 1.5) <= 1.0, "stage: a sharper lawn on a bigger screen -> %s" % lawn.size)
+
+
+func test_robots(t: SceneTree, stage: Stage) -> void:
+	stage.skin = Color.CORNFLOWER_BLUE
+	_open(stage, 3)
+	var first := stage.robot(0)
+	t._expect(first.cell == Vector2(_world.robots[0]) and first.direction == _world.dirs[0], "stage: the robot stands at the start")
+	t._expect(_color(first) == Color.CORNFLOWER_BLUE and not first._tag.visible, "stage: a lone robot wears the skin, no name")
+	_open(stage, 39, 3)
+	var count := _world.robot_count()
+	var looks: Array = []
+	for i in count:
+		looks.append([stage.robot(i)._tag.text, _color(stage.robot(i))])
+	var expected: Array = []
+	for i in count:
+		expected.append([CodeInterpreter.ROBOT_NAMES[i], Stage.ROBOT_COLORS[i]])
+	t._expect(count == 4 and looks == expected, "stage: several robots wear their names -> %s" % [looks])
+	t._expect(stage.robot(0) == first, "stage: robots are used again")
+	var named := stage.robot(1)
+	var beside := named._tag.global_position - named.global_position
+	named.place(named.cell + Vector2.RIGHT, 1)
+	t._expect(named._tag.get_parent() == stage._names and named._tag.global_position.is_equal_approx(named.global_position + beside)
+			and absf(beside.x + named._tag.size.x / 2) <= 1.0, "stage: the name goes along with its robot, over all of them")
+	stage.skin = Color.PINK
+	t._expect(_color(first) == Stage.ROBOT_COLORS[0], "stage: a new skin does not touch named robots")
+	var last := stage.robot(count - 1)
+	last.move_to(last.cell + Vector2.LEFT, 5.0)
+	_open(stage, 3)
+	t._expect(_color(first) == Color.PINK and not first._tag.visible, "stage: alone again, with the skin")
+	t._expect(not last.visible and not last._tag.visible and last._tween == null, "stage: the others wait out of sight, standing still")
+	_open(stage, 39, 3)
+	t._expect(last.visible and stage.robot(count - 1) == last and last.cell == Vector2(_world.robots[count - 1]), "stage: and come back")
+	await t.process_frame
+
+
+func _color(robot: RobotView) -> Color:
+	return robot._body.material.get_shader_parameter("tint")
+
+
+func test_follow(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 3)
+	t._expect(stage._shift == 0.0, "stage: a normal village stands still")
+	t._expect(stage._frame.position.y <= AREA.position.y - StageLayout.ROOF_OVER - 0.3 * StageLayout.BIGGEST_CELL, "stage: roofs and hops are not cut off")
+	_open(stage, 41, 3)
+	t._expect(stage.plan["follow"] and stage._shift == 0.0, "stage: a wide village starts at its left end -> %.0f" % stage._shift)
+	var robot := stage.robot(0)
+	var row: float = robot.cell.y
+	robot.place(Vector2(12, row), 1)
+	await t.process_frame
+	var on_screen := robot.position.x + stage._shift
+	t._expect(absf(on_screen - AREA.get_center().x) < 1.0, "stage: the robot in the middle of the screen -> %.0f" % on_screen)
+	t._expect(robot.position == StageLayout.point(stage.plan, Vector2(12, row)), "stage: the robot's own place is as planned")
+	robot.place(Vector2(stage.plan["box"].end.x - 1, row), 1)
+	await t.process_frame
+	var end: float = stage._lawn.rect.end.x + stage._shift
+	t._expect(end >= AREA.end.x and end < AREA.end.x + 60.0, "stage: the view stops at the right end -> %.0f" % end)
+	stage.reset(_world)
+	await t.process_frame
+	t._expect(stage._shift == 0.0, "stage: and goes back with the robot")
+
+
+func test_new_area(t: SceneTree, stage: Stage) -> void:
+	_open(stage, 24)
+	stage.collect(Vector2i(2, 1))
+	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
+	stage.robot(0).place(Vector2(2, 1), 1)
+	var painted := stage._lawn.paint_count
+	var bigger := Rect2(664, 206, 700, 760)
+	stage.area = bigger
+	stage.area = bigger
+	await t.process_frame
+	await t.process_frame
+	t._expect(stage._lawn.paint_count == painted + 1 and stage._lawn.rect.encloses(bigger), "stage: a new window size paints the lawn once")
+	t._expect(stage._items.size() == 5 and stage.trails().size() == 1, "stage: and keeps what was picked and the tracks")
+	var right := true
+	for cell: Vector2i in stage._items:
+		right = right and stage._items[cell].position == StageLayout.point(stage.plan, cell)
+	t._expect(right and stage.robot(0).position == StageLayout.point(stage.plan, Vector2(2, 1)), "stage: everything moves along")
+	t._expect(stage.villager.position == StageLayout.point(stage.plan, stage.plan["villager"], 0.0), "stage: the villager too")
+	painted = stage._lawn.paint_count
+	stage.area = AREA
+	_open(stage, 24)
+	await t.process_frame
+	await t.process_frame
+	t._expect(stage._lawn.paint_count == painted + 1, "stage: a new size together with a new map paints once")
+
+	t.root.size = Vector2i(1920, 1080)
+	await t.process_frame
+	await t.process_frame
+	t._expect(absf(stage._lawn.size.x - stage._lawn.rect.size.x * 1.2) <= 1.0 and absf(stage._ground.scale.x * 1.2 - 1.0) < 0.001,
+			"stage: a bigger window gets a sharper lawn -> %s" % stage._lawn.size)
+	t.root.size = Vector2i(1600, 900)
+	await t.process_frame
+
+
+## Things that come in a later stage of the plan (doors, horses, fog, some pictures) are left out without an error.
+func test_unfinished_levels(t: SceneTree, stage: Stage) -> void:
+	for pair: Array in [[1, 1], [9, 1], [16, 1], [21, 1], [28, 1], [31, 1], [32, 1], [39, 1], [43, 1], [46, 1], [41, 2]]:
+		_open(stage, pair[0], pair[1])
+		await t.process_frame
+		t._expect(stage._items.size() == _world.apple_total and stage.robot(0).cell == Vector2(_world.robots[0])
+				and stage.villager.who == Dialogue.LEVELS[Levels.order()[pair[0] - 1]]["who"], "stage: level %d map %d opens" % pair)
