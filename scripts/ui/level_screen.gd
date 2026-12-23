@@ -103,6 +103,9 @@ func _connect() -> void:
 	_list.pressed.connect(list_pressed.emit)
 	_hint.pressed.connect(hint_pressed.emit)
 	_mute.pressed.connect(mute_pressed.emit)
+	# After a click the keyboard goes to the code, so that Space or Enter does not start the program again.
+	for button: Button in [_run, _step, _fast]:
+		button.pressed.connect(code.edit.grab_focus)
 	_run.pressed.connect(run_pressed.emit)
 	_step.pressed.connect(step_pressed.emit)
 	_fast.pressed.connect(fast_pressed.emit)

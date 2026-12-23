@@ -20,6 +20,15 @@ func run(t: SceneTree) -> void:
 	var nothing := GameFiles.fetch(ROOT.path_join("none.tres")) == null and GameFiles.text(ROOT.path_join("none.txt")) == ""
 	var took := Time.get_ticks_msec() - begin
 	t._expect(nothing and took < GameFiles.TRIES * GameFiles.WAIT_MSEC / 2, "files: does not wait for a file that is not there (%d ms)" % took)
+	path = ROOT.path_join("never.tres")
+	_write(path, "")
+	for i in 2:
+		begin = Time.get_ticks_msec()
+		GameFiles.fetch(path)
+		took = Time.get_ticks_msec() - begin
+		t._expect((took > 2500) == (i == 0), "files: a file that never comes is waited for once (%d ms)" % took)
+	_write(path, PICTURE)
+	t._expect(GameFiles.fetch(path) != null, "files: and it is found when it is there after all")
 	for name in DirAccess.get_files_at(ROOT):
 		DirAccess.remove_absolute(ROOT.path_join(name))
 	DirAccess.remove_absolute(ROOT)

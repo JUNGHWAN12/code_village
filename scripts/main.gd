@@ -13,6 +13,7 @@ const WINDOW_TITLE := "코드 빌리지"
 const SMALLEST_WINDOW := Vector2i(1280, 720)
 const BASE_STEP_TIME: float = 0.5
 const REPLAY_PAUSE: float = 1.2
+const AUTOSAVE_SECONDS: float = 3.0  # after the last letter
 const DEV_SHEET_FOLDER := "res://build/sheet"
 ## Typed alone in the editor and run: opens every level, or turns the locks back on.
 const TEST_COMMANDS: Dictionary = {"#unlock": true, "#lock": false}
@@ -45,6 +46,8 @@ var _run_commands: int = 0  # robot commands executed in the current run
 var _run_ops: int = 0  # CodeInterpreter.steps() of the current run, as of the last robot command
 var _ref_steps: Dictionary = {}  # "level:map" -> commands the reference solution needs (-1: not scored)
 var _save_warned: bool = false  # since the last run or level began
+var _save_at: int = 0  # when to save what the player typed (msec), 0 = nothing new
+var _code_lines: int = 0  # counting them takes long in a long program
 
 # What the program is doing now. The screen is told once per drawn frame (_process).
 var _line: int = -1
@@ -84,22 +87,26 @@ func _connect_screen() -> void:
 	screen.hint_pressed.connect(_on_hint_pressed)
 	screen.list_pressed.connect(_on_list_pressed)
 	screen.mute_pressed.connect(_on_mute_pressed)
-	screen.code_changed.connect(_update_counts)
+	screen.code_changed.connect(_on_code_changed)
 	_list.level_chosen.connect(open_level)
 
 
-## The review build has one student and asks for no name.
+## The review build has one student and asks for no name. When the record cannot be read, nobody is open: the
+## game can be played but saves nothing, so that the record stays as it is for the next start.
 func _open_review_student() -> void:
 	for student in progress.students():
 		if student["name"] == REVIEW_STUDENT and progress.open_student(student["id"]):
 			return
 	if progress.create_student(REVIEW_STUDENT) == "":
-		_on_save_failed()
+		_save_warned = true
+		_log.call_deferred("저장된 기록을 지금 열 수 없어요. 게임을 닫고 조금 뒤에 다시 열어 주세요. 또 그러면 선생님께 알려 주세요.", "warn")
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save_code()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_autosave()
 	elif what == NOTIFICATION_EXIT_TREE:
 		_leaving = true
 		_stop_requested = true
@@ -143,7 +150,8 @@ func _show_map(map_index: int) -> void:
 ## The saved code of the level. The editor sends no code_changed for it.
 func _fill_editor() -> void:
 	screen.code.text = progress.start_edit(_level_index)
-	_update_counts()
+	_save_at = 0
+	_count_lines()
 
 
 ## Puts the robots and things back.
@@ -160,6 +168,17 @@ func _clear_run() -> void:
 	_update_counts()
 
 
+func _on_code_changed() -> void:
+	_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
+	_count_lines()
+
+
+## After every change of the text.
+func _count_lines() -> void:
+	_code_lines = CodeInterpreter.count_code_lines(screen.code.text)
+	_update_counts()
+
+
 func _update_counts() -> void:
 	var level: Dictionary = Levels.ALL[_level_index]
 	var count := _run_ops if String(_star_goals()[2]["kind"]) == "ops" else _run_commands
@@ -167,13 +186,26 @@ func _update_counts() -> void:
 	for kind: String in _world.picked:
 		for i in int(_world.picked[kind]):
 			picked.append(kind)
-	screen.set_counts(CodeInterpreter.count_code_lines(screen.code.text), count, _map_index,
+	screen.set_counts(_code_lines, count, _map_index,
 			Levels.maps(level).size(), picked, _world.apple_total)
 
 
 func _save_code() -> void:
+	_save_at = 0
 	if _level_index >= 0 and not _typed_command() in TEST_COMMANDS:
 		progress.set_code(_level_index, screen.code.text)
+		if progress.student_id() == "":
+			_on_save_failed()
+
+
+## Saves what was typed since the last time, for a PC that is switched off. Not an empty editor or the first
+## letters of a test command: the code of before must still come back after the command.
+func _autosave() -> void:
+	var typed := _typed_command()
+	var saves := _save_at > 0 and _dev_args.is_empty()
+	_save_at = 0
+	if saves and not TEST_COMMANDS.keys().any(func(command: String) -> bool: return command.begins_with(typed)):
+		_save_code()
 
 
 func _typed_command() -> String:
@@ -185,7 +217,8 @@ func _run_test_command(command: String) -> void:
 	var on: bool = TEST_COMMANDS[command]
 	_fill_editor()
 	progress.set_unlock_all(on)
-	_log("모든 레벨을 열었어요. 다시 잠그려면 #lock 을 실행해요." if on else "레벨 잠금을 다시 켰어요.")
+	# The review build locks none of its levels, whatever the setting says.
+	_log("이 시험판에는 레벨 %d개만 있고, 처음부터 모두 열려 있어요." % REVIEW_LEVELS.size())
 
 
 ## Several failures in one run, or while a level opens, are one message. It comes last, so that it stays.
@@ -207,6 +240,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_run_test_command(_typed_command())
 		return
 	screen.code.clear_marks()
+	screen.code.edit.deselect()
+	_count_lines()
 	screen.values.clear()
 	if not _replay_pending:  # the replay keeps what the villager said about it
 		screen.request.back_to_request()
@@ -310,7 +345,7 @@ func _evaluate_finish(program: Array) -> void:
 			if other_map:
 				_show_map(int(failed["map"]))
 			return
-		var lines := CodeInterpreter.count_code_lines(screen.code.text)
+		var lines := _code_lines
 		var par := int(Levels.ALL[_level_index]["par"])
 		var steps := _run_commands
 		var goals := _star_goals()
@@ -360,6 +395,7 @@ func _villager_fails(kind: String, values: Dictionary = {}) -> void:
 func _show_error(err: Dictionary) -> void:
 	var line := int(err.get("line", 0))
 	screen.code.mark_error(line)
+	screen.code.edit.grab_focus()
 	screen.stage.robot(_talker).show_face("error")
 	_log("%d번째 줄: %s" % [line + 1, String(err.get("message", ""))], "error")
 	_sfx.play("fail")
@@ -452,6 +488,8 @@ func _pause(seconds: float) -> void:
 ## Loops can run through thousands of lines between two frames, so only the state at this moment is shown.
 func _process(_delta: float) -> void:
 	_next_frame.emit()
+	if _save_at > 0 and Time.get_ticks_msec() >= _save_at:
+		_autosave()
 	if not _interpreting:
 		return
 	screen.values.show_values(_interp.visible_values())
@@ -830,7 +868,13 @@ func _run_dev_automation() -> void:
 	var order := Levels.order()
 	var index: int = order[clampi(int(args["level"]) - 1, 0, order.size() - 1)] if args.has("level") else _level_index
 	if args.has("sheet"):
-		await _dev_sheet(dev_levels(args["sheet"]))
+		var wanted := dev_levels(args["sheet"])
+		if not OS.has_feature("editor"):
+			print("DEV sheet: only with the project, not in the exported game")
+		elif wanted.is_empty():
+			print("DEV sheet: no such level: \"%s\"" % args["sheet"])
+		else:
+			await _dev_sheet(wanted)
 		get_tree().quit()
 		return
 	if args.has("measure"):
@@ -845,7 +889,7 @@ func _run_dev_automation() -> void:
 		screen.code.text = String(args["code"]).replace("\\n", "\n")
 	elif args.has("solve") or args.has("step"):
 		screen.code.text = Levels.ALL[_level_index]["solution"]
-	_update_counts()
+	_count_lines()
 	await get_tree().create_timer(0.6).timeout
 	if args.has("step"):
 		start_run(true)
@@ -898,28 +942,26 @@ func _dev_sheet(levels: Array[int]) -> void:
 	_sfx.muted = true
 	get_window().mode = Window.MODE_WINDOWED
 	get_window().size = Vector2i(LevelScreen.BASE)
-	var name := ""
+	var start := ""
 	for index in levels:
-		name = DEV_SHEET_FOLDER.path_join("level_%02d_" % Levels.number(index))
+		start = DEV_SHEET_FOLDER.path_join("level_%02d_" % Levels.number(index))
 		_load_level(index)
 		for map in Levels.maps(Levels.ALL[index]).size():
 			_show_map(map)
 			await get_tree().create_timer(0.6).timeout
-			await _dev_shot(name + "map%d.png" % (map + 1))
+			await _dev_shot(start + "map%d.png" % (map + 1))
 		_show_map(0)
 		screen.code.text = Levels.ALL[index]["solution"]
 		screen.speed = LevelScreen.FASTEST
 		await start_run(false)
 		screen.speed = 1.0
 		await get_tree().create_timer(0.6).timeout
-		await _dev_shot(name + "done.png")
-	if levels.is_empty():
-		return
+		await _dev_shot(start + "done.png")
 	screen.request.back_to_request()  # longer than the words after a run
 	for size_: Vector2i in [SMALLEST_WINDOW, Vector2i(1280, 1024)]:
 		get_window().size = size_
 		await get_tree().create_timer(0.6).timeout
-		await _dev_shot(name + "%dx%d.png" % [size_.x, size_.y])
+		await _dev_shot(start + "%dx%d.png" % [size_.x, size_.y])
 
 
 ## Frame times from one drawn frame to the next, the start of every run and the celebration included.

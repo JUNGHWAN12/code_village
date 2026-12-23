@@ -22,7 +22,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 - `scripts/chapter_menu.gd` and `ui/theme.tres` belong to the old look. The game does not use them; they stay until
   the chapter map replaces them (stage 3).
 - `scripts/game_files.gd` (`GameFiles`): load pictures, fonts and sounds with `GameFiles.fetch()`, not `load()`. A virus
-  scanner locks the exported exe, which holds them all, for half a second a few seconds after the start.
+  scanner locks the exported exe, which holds them all, for half a second a few seconds after the start. `patiently()`
+  is the waiting behind it; `progress.gd` uses it for the saves.
 - `scripts/grid_world.gd`: pure rules (no visuals), including value sensors (`get_x`, `apples_left`, ...).
 - `scripts/code_interpreter.gd`: tokenizer + recursive-descent parser + async tree-walking runner.
   Supports variables, + - * / // % **, lists, strings, def/return/global, for/while/repeat, break/continue,
@@ -81,7 +82,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 
 ## Game features
 - A level unlocks when the previous one has a star (`Progress.unlocked`), or for a student with `meta/unlock_all`.
-  Running the code `#unlock` (alone in the editor) sets that, `#lock` clears it. `always_open` keeps the levels of the
+  Running the code `#unlock` (alone in the editor) sets that, `#lock` clears it (the message about it is that of the
+  review build: put the real one back with the other levels). `always_open` keeps the levels of the
   review build open. Dev runs open everything unless `--locks` is given.
 - One run at a time: `start_run()` and `open_level()` do nothing while `_running`. Stop and "끝까지" end the movement on
   the screen at once (`_finish_movements`), so after an `await` look at `_stop_requested` or `_leaving`. Wait with
@@ -111,6 +113,9 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   sense. Removed students move to `removed/`. `settings.cfg` has what belongs to the PC (sound, last opened students).
 - The old `user://progress.cfg` is only read, when one student takes it over (`create_student(name, true)`).
 - The review build keeps everything in `user://review/` (`SAVE_FOLDER` in `main.gd`) for one student, "검수".
+- A save that stays locked is left alone: no student can be made until it can be read, and the review build then plays
+  without saving and says so. `tests/file_lock.gd` locks a file for a test.
+- Code is saved with every run, on closing, when the window loses the focus and 3 s after the last letter (`_autosave`).
 - Fill the editor with `start_edit(i)`, save with `set_code(i, text)`. `save_failed` means that a write did not reach
   the disk; the game goes on and says so once in the log.
 - Tests and scripts that drive the game use a folder of their own (`user://test_*/`) and delete it at the end.

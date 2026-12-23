@@ -7,6 +7,8 @@ extends RefCounted
 ##   <folder>/removed/           files of students taken off the list
 ##   <folder>/settings.cfg       what belongs to the PC: pc/muted, pc/fullscreen, pc/recent (ids)
 ##   <folder>/progress.cfg       the save from before the student files; only ever read
+## A file that cannot be opened (another program has it) is waited for, see GameFiles. If that does not help,
+## it is left alone, and no student can be made until it can be read: it could be the same one.
 ## A file that cannot be understood is renamed to .broken and never written over; the .tmp of an
 ## unfinished write or else the .bak takes its place.
 ## While nobody is open, changes stay in memory and are dropped when a student opens.
@@ -18,6 +20,7 @@ signal save_failed
 const MAX_NAME: int = 12
 const STUDENTS: String = "students"
 const REMOVED: String = "removed"
+const WRITE_TRIES: int = 20  # 1 s, see GameFiles
 
 ## Dev runs open every level.
 var open_all: bool = false
@@ -33,6 +36,7 @@ var _editing: Dictionary = {}  # level -> the code its editor started from, see 
 var _on_disk: bool = false  # the open student has had a file
 var _first_name: String = ""  # the name in the last try to write a student who has no file yet
 var _restored: Dictionary = {}  # ids whose file was replaced by its .tmp or .bak since a student opened
+var _unreadable: Dictionary = {}  # "students/s001": there, but it could not be opened the last time
 var _settings := ConfigFile.new()
 var _settings_changed: Dictionary = {}
 
@@ -40,12 +44,13 @@ var _settings_changed: Dictionary = {}
 func _init(folder: String = "user://", read_only: bool = false) -> void:
 	_folder = folder
 	_read_only = read_only
-	_settings.load(_folder.path_join("settings.cfg"))
+	_load(_settings, _folder.path_join("settings.cfg"))
 
 
 # --- Students ---------------------------------------------------------------
 
-## [{"id": "s001", "name": "민준", "stars": 12}], last opened first.
+## [{"id": "s001", "name": "민준", "stars": 12}], last opened first. A student whose file cannot be opened now
+## is not among them; name_problem() takes care of that.
 func students() -> Array[Dictionary]:
 	var found := _records(STUDENTS)
 	if _id != "" and (found.has(_id) or not _has(REMOVED, _id)):
@@ -70,6 +75,9 @@ func name_problem(text: String) -> String:
 	for student in students():
 		if student["name"] == wanted:
 			return "이미 있는 이름이에요. 목록에서 고르거나 '2반 민준'처럼 적어 주세요."
+	for record: String in _unreadable:
+		if record.get_base_dir() == STUDENTS and record.get_file() != _id:
+			return "지금 열 수 없는 학생 기록이 있어요. 조금 뒤에 다시 해 보세요."
 	return ""
 
 
@@ -364,13 +372,16 @@ func _records(place: String) -> Dictionary:
 ## stopped just before the swap), else the .bak.
 func _read_record(place: String, id: String) -> ConfigFile:
 	var path := _path(place, id)
+	var record := place.path_join(id)
+	_unreadable.erase(record)
 	var data := _load_record(path)
 	if data != null:
 		if not _read_only and FileAccess.file_exists(path + ".tmp"):
 			DirAccess.remove_absolute(path + ".tmp")
 		return data
 	if FileAccess.file_exists(path) and not _read_only:
-		return null  # there, but it cannot be opened now
+		_unreadable[record] = true
+		return null
 	if _has(REMOVED if place == STUDENTS else STUDENTS, id):
 		return null  # moved there; a .tmp or .bak here is a leftover
 	for spare: String in [".tmp", ".bak"]:
@@ -378,10 +389,11 @@ func _read_record(place: String, id: String) -> ConfigFile:
 		if data != null:
 			_restored[id] = true
 			if not _read_only:
-				DirAccess.rename_absolute(path + spare, path)
+				_rename(path + spare, path)
 			return data
 		if FileAccess.file_exists(path + spare) and not _read_only:
-			return null  # it cannot be opened now, and it is newer than what comes next
+			_unreadable[record] = true  # and it is newer than what comes next
+			return null
 	if id == _id:
 		_mark_all()  # the open record is the only copy now
 	return null
@@ -391,12 +403,20 @@ func _read_record(place: String, id: String) -> ConfigFile:
 ## opened right now stays where it is.
 func _load_record(path: String) -> ConfigFile:
 	var data := ConfigFile.new()
-	var err := data.load(path)
+	var err := _load(data, path)
 	if err == OK and _name_in(data) != "":
 		return data
 	if err == OK or err == ERR_PARSE_ERROR:
 		_set_aside(path)
 	return null
+
+
+static func _load(data: ConfigFile, path: String) -> Error:
+	var err: Array[Error] = [OK]
+	GameFiles.patiently(path, func() -> bool:
+		err[0] = data.load(path)
+		return err[0] in [OK, ERR_PARSE_ERROR] or not FileAccess.file_exists(path))
+	return err[0]
 
 
 func _set_aside(path: String) -> void:
@@ -411,16 +431,17 @@ func _set_aside(path: String) -> void:
 	DirAccess.rename_absolute(path, free)
 
 
-## The old progress.cfg, or null when there is none or a student (also a removed one) has taken it.
+## The old progress.cfg, or null when there is none or a student (also a removed one) has taken it, or may
+## have: one whose file cannot be read now.
 func _old_record() -> ConfigFile:
 	var old := ConfigFile.new()
-	if old.load(_folder.path_join("progress.cfg")) != OK or old.get_sections().is_empty():
+	if _load(old, _folder.path_join("progress.cfg")) != OK or old.get_sections().is_empty():
 		return null
 	var takers := _records(STUDENTS).values() + _records(REMOVED).values() + [_data]
 	for data: ConfigFile in takers:
 		if data.get_value("meta", "from_old", false):
 			return null
-	return old
+	return old if _unreadable.is_empty() else null
 
 
 # --- Writing ------------------------------------------------------------------------
@@ -500,7 +521,7 @@ func _save_settings() -> void:
 		return
 	var path := _folder.path_join("settings.cfg")
 	var disk := ConfigFile.new()
-	var err := disk.load(path)
+	var err := _load(disk, path)
 	if err == ERR_PARSE_ERROR:
 		_set_aside(path)
 		disk.clear()
@@ -524,11 +545,11 @@ func _move(id: String, from: String, to: String) -> bool:
 	if (
 		FileAccess.file_exists(target)
 		or DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK
-		or DirAccess.rename_absolute(source, target) != OK
+		or not _rename(source, target)
 	):
 		return false
 	if FileAccess.file_exists(source + ".bak"):
-		DirAccess.rename_absolute(source + ".bak", target + ".bak")
+		_rename(source + ".bak", target + ".bak")
 	if FileAccess.file_exists(source + ".tmp"):
 		DirAccess.remove_absolute(source + ".tmp")
 	return true
@@ -538,7 +559,7 @@ func _move(id: String, from: String, to: String) -> bool:
 static func _write_record(data: ConfigFile, path: String) -> bool:
 	# A .tmp that could not be put in place is the newest copy, so it must not be the one written over.
 	if FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path):
-		if DirAccess.rename_absolute(path + ".tmp", path + ".bak") != OK:
+		if not _rename(path + ".tmp", path + ".bak"):
 			return false
 	# The name goes to the very end: a file that was cut off has none and is not taken for a whole one.
 	var meta := {}
@@ -558,13 +579,30 @@ static func _write(data: ConfigFile, path: String, backup: bool = false) -> bool
 		return false
 	var tmp := path + ".tmp"
 	# save() does not notice a full disk, so the file is read back.
-	var whole := data.save(tmp) == OK and FileAccess.get_file_as_string(tmp) == data.encode_to_text()
+	var whole := data.save(tmp) == OK and _text_in(tmp) == data.encode_to_text()
 	var ready := whole
 	if whole and backup and FileAccess.file_exists(path):
-		ready = DirAccess.rename_absolute(path, path + ".bak") == OK
-	if ready and DirAccess.rename_absolute(tmp, path) == OK:
+		ready = _rename(path, path + ".bak")
+	if ready and _rename(tmp, path):
 		return true
 	# After a failed swap the .tmp may be the only copy left.
 	if FileAccess.file_exists(tmp) and (not whole or FileAccess.file_exists(path)):
 		DirAccess.remove_absolute(tmp)
 	return false
+
+
+static func _text_in(path: String) -> String:
+	var found: Array[String] = [""]
+	GameFiles.patiently(path, func() -> bool:
+		found[0] = FileAccess.get_file_as_string(path)
+		return FileAccess.get_open_error() == OK or not FileAccess.file_exists(path), WRITE_TRIES)
+	return found[0]
+
+
+## Waits while one of the two files is in use. A folder in the way will not go by itself.
+static func _rename(from: String, to: String) -> bool:
+	var done: Array[bool] = [false]
+	GameFiles.patiently(to, func() -> bool:
+		done[0] = DirAccess.rename_absolute(from, to) == OK
+		return done[0] or not FileAccess.file_exists(from) or DirAccess.dir_exists_absolute(to), WRITE_TRIES)
+	return done[0]

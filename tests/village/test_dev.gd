@@ -8,6 +8,7 @@ const ROOT := "user://test_dev"
 func run(t: SceneTree) -> void:
 	test_levels(t)
 	test_measure(t)
+	test_no_sheet(t)
 
 
 func test_levels(t: SceneTree) -> void:
@@ -18,26 +19,37 @@ func test_levels(t: SceneTree) -> void:
 	t._expect(MAIN.dev_levels("0,-1,,").is_empty(), "dev: nor below the first one")
 
 
-## Starts the game itself, in a user folder of its own.
 func test_measure(t: SceneTree) -> void:
+	var said := _play(["--level=3", "--measure=1"])
+	var numbers := RegEx.create_from_string("DEV fps avg=[0-9.]+ worst=[0-9.]+ms open=[0-9]+ms")
+	t._expect(numbers.search(said) != null, "dev: --measure tells the speed")
+	t._expect(not said.contains("SCRIPT ERROR") and not said.contains("ObjectDB instances"), "dev: and closes by itself, with nothing left over")
+	t._expect(not DirAccess.dir_exists_absolute(ROOT), "dev: the test folder is gone")
+
+
+func test_no_sheet(t: SceneTree) -> void:
+	for flag: String in ["--sheet=99", "--sheet"]:
+		var lines := Array(_play([flag]).split("\n")).filter(func(line: String) -> bool: return line.begins_with("DEV "))
+		t._expect(lines.size() == 1 and lines[0].contains("no such level"), "dev: %s says why there are no pictures %s" % [flag, lines])
+
+
+## Starts the game itself, in a user folder of its own. Returns what it printed.
+func _play(flags: PackedStringArray) -> String:
 	var folder := ProjectSettings.globalize_path(ROOT)
 	var out := []
 	var before := {}
 	for name: String in ["APPDATA", "XDG_DATA_HOME"]:
 		before[name] = OS.get_environment(name)
 		OS.set_environment(name, folder)
-	OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--quit-after", "3000", "--",
-			"--level=3", "--measure=1"], out, true)
+	OS.execute(OS.get_executable_path(), PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--quit-after", "3000", "--"]) + flags, out, true)
 	for name: String in before:
 		if before[name] == "":
 			OS.unset_environment(name)
 		else:
 			OS.set_environment(name, before[name])
-	var numbers := RegEx.create_from_string("DEV fps avg=[0-9.]+ worst=[0-9.]+ms open=[0-9]+ms")
-	t._expect(numbers.search(out[0]) != null, "dev: --measure tells the speed")
-	t._expect(not out[0].contains("SCRIPT ERROR") and not out[0].contains("ObjectDB instances"), "dev: and closes by itself, with nothing left over")
 	_wipe(ROOT)
-	t._expect(not DirAccess.dir_exists_absolute(ROOT), "dev: the test folder is gone")
+	return out[0].replace("\r", "")
 
 
 func _wipe(path: String) -> void:

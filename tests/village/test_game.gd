@@ -2,6 +2,7 @@ extends RefCounted
 ## The whole game in its real scene: running, judging, saving. Saves only inside user://test_game/.
 
 const ROOT := "user://test_game"
+const FileLock := preload("res://tests/file_lock.gd")
 const STEP_3 := 2  # levels 3, 6 and 24 as indexes
 const STEP_6 := 5
 const STEP_24 := 23
@@ -52,6 +53,12 @@ func run(t: SceneTree) -> void:
 	await test_not_saved(t)
 	await test_hints_and_tips(t)
 	await test_input(t)
+	if FileLock.works:
+		await test_locked_at_the_start(t)
+	await test_saved_while_typing(t)
+	await test_long_code_runs_fast(t)
+	await test_selection_goes_away(t)
+	await test_focus_after_a_click(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -420,6 +427,7 @@ func test_test_commands(t: SceneTree) -> void:
 		await _main.start_run(false)
 		t._expect(p.unlock_all() == on and p.unlocked(10) == on and not _main._running, "game: levels open: %s" % on)
 		t._expect(_main.screen.code.text == "move()\n" and p.code(STEP_3) == "move()\n", "game: the code is back")
+		t._expect(_main.screen.code.log_text().contains("레벨 3개"), "game: and it says what is true in this build -> %s" % _main.screen.code.log_text())
 
 
 func test_pressed_twice(t: SceneTree) -> void:
@@ -674,6 +682,118 @@ func test_input(t: SceneTree) -> void:
 	await _open(t, STEP_3, "x = input('이름? ')\n")
 	await _main.start_run(false)
 	t._expect(not _main._running and _main.screen.code.log_text().contains("더 받을 입력이 없어요"), "game: input() without an answer ends the run")
+
+
+## The record of the student cannot be read when the game starts.
+func test_locked_at_the_start(t: SceneTree) -> void:
+	await _start(t, "locked")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	await _main.start_run(false, true)
+	await _close()
+	var before := _bytes(ROOT.path_join("locked"))
+	var path := ROOT.path_join("locked/students/s001.cfg")
+	var lock := FileLock.new(path, 60000)
+	await _start(t, "locked")
+	t._expect(_main.progress.student_id() == "" and _log().contains("저장된 기록을 지금 열 수 없어요"), "game: a locked record is told -> %s" % _main.screen.code.log_text())
+	t._expect(_main.screen.code.log_text().contains("선생님"), "game: and that is the last message")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	await _main.start_run(false, true)
+	t._expect(_robot().cell == Vector2(_main._world.goal) and _log().count(NOT_SAVED) == 1, "game: it can be played, and says that it does not save")
+	_main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await _close()
+	lock.free_it(path)
+	t._expect(_bytes(ROOT.path_join("locked")) == before, "game: nothing was written")
+	await _start(t, "locked")
+	t._expect(_main.progress.students().size() == 1 and _main.progress.star_mask(STEP_3) == 7 and _main.screen.code.text == Levels.ALL[STEP_3]["solution"], "game: the next start has the student with everything")
+	lock = FileLock.new(path, 500)
+	await _start(t, "locked")
+	t._expect(_main.progress.star_mask(STEP_3) == 7, "game: a short lock is not noticed")
+	lock.free_it(path)
+
+
+func test_saved_while_typing(t: SceneTree) -> void:
+	await _start(t, "typing")
+	await _open(t, STEP_3, "")
+	var edit: CodeEdit = _main.screen.code.edit
+	edit.insert_text_at_caret("move()")
+	await _frames(t, 2)
+	t._expect(_saved("typing", STEP_3) == "", "game: not saved with every letter")
+	_main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	t._expect(_saved("typing", STEP_3) == "move()", "game: saved when the window loses the focus")
+	var file: String = ROOT.path_join("typing/students/s001.cfg.bak")
+	var backup := FileAccess.get_file_as_bytes(file)
+	_main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	t._expect(FileAccess.get_file_as_bytes(file) == backup, "game: but not again without a change")
+	edit.insert_text_at_caret("\npick()")
+	await t.create_timer(1.5).timeout
+	edit.insert_text_at_caret("\nmove()")
+	await t.create_timer(_main.AUTOSAVE_SECONDS - 1.0).timeout
+	t._expect(_saved("typing", STEP_3) == "move()", "game: not while the player types")
+	await t.create_timer(1.5).timeout
+	t._expect(_saved("typing", STEP_3) == "move()\npick()\nmove()", "game: some seconds after the last letter")
+	# On the way to #unlock, which gives the code back afterwards.
+	for text: String in ["", "#unl"]:
+		edit.select_all()
+		edit.insert_text_at_caret(text) if text != "" else edit.delete_selection()
+		await _frames(t, 2)
+		_main.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		t._expect(_saved("typing", STEP_3) == "move()\npick()\nmove()", "game: \"%s\" is not saved by itself" % text)
+	_main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	t._expect(_saved("typing", STEP_3) == "#unl", "game: but on closing")
+
+
+## Counting the lines of a long program takes many milliseconds, so not with every command.
+func test_long_code_runs_fast(t: SceneTree) -> void:
+	await _start(t, "long")
+	await _open(t, STEP_3, "repeat 500:\n    turn_left()\n" + "x = 'abcdefghijklmnopqrstuvwxyz'\n".repeat(3000))
+	var begin := Time.get_ticks_msec()
+	await _main.start_run(false, true)
+	var took := Time.get_ticks_msec() - begin
+	t._expect(_main._run_commands == 500 and took < 3000, "game: 500 commands in a program of 3,002 lines take %d ms" % took)
+	t._expect(_main.screen.star_lines()[1][1] == "지금 3002줄", "game: the lines are counted -> %s" % _main.screen.star_lines()[1][1])
+	var edit: CodeEdit = _main.screen.code.edit
+	edit.select_all()
+	edit.insert_text_at_caret("move()\nmove()")
+	await _frames(t, 2)
+	t._expect(_main.screen.star_lines()[1][1] == "지금 2줄", "game: and counted again while typing -> %s" % _main.screen.star_lines()[1][1])
+
+
+func test_selection_goes_away(t: SceneTree) -> void:
+	await _start(t, "selection")
+	await _open(t, STEP_3, "move()\nmove()")
+	var edit: CodeEdit = _main.screen.code.edit
+	for code: String in ["move()\nmove()", "move("]:
+		_main.screen.code.text = code
+		edit.grab_focus()
+		_press(t, KEY_A, true)
+		t._expect(edit.has_selection(), "game: Ctrl+A selects")
+		_press(t, KEY_F5)
+		t._expect(not edit.has_selection(), "game: a run ends the selection")
+		await _until_done(t)
+
+
+func test_focus_after_a_click(t: SceneTree) -> void:
+	await _start(t, "focus")
+	var edit: CodeEdit = _main.screen.code.edit
+	for button: Button in [_main.screen._run, _main.screen._step, _main.screen._fast]:
+		await _open(t, STEP_3, "move()")
+		_main.screen.speed = 10.0
+		button.grab_focus()  # as a click does
+		button.pressed.emit()
+		t._expect(edit.has_focus(), "game: after a click on [%s] the keyboard is in the code" % button.text)
+		if button == _main.screen._step:
+			_main.screen.fast_pressed.emit()
+		await _until_done(t)
+		var runs := _log().count("실행!") + _log().count("한 단계씩")
+		_press(t, KEY_SPACE)
+		_press(t, KEY_ENTER)
+		await _frames(t, 2)
+		t._expect(not _main._running and _log().count("실행!") + _log().count("한 단계씩") == runs, "game: and Space or Enter start nothing")
+	for code: String in ["move(", "move()\nmove()\nmove()"]:
+		await _open(t, STEP_3, code)
+		_main.screen._hint.grab_focus()
+		await _main.start_run(false, true)
+		t._expect(edit.has_focus(), "game: after a mistake the keyboard is in the code")
 
 
 ## Starts the game itself with dev flags, in a user folder of its own.

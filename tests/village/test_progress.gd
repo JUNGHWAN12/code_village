@@ -2,6 +2,7 @@ extends RefCounted
 ## Progress: one save file per student. Works only inside user://test_progress/.
 
 const ROOT: String = "user://test_progress"
+const FileLock := preload("res://tests/file_lock.gd")
 
 
 func run(t: SceneTree) -> void:
@@ -31,6 +32,10 @@ func run(t: SceneTree) -> void:
 	test_locks_skin_settings(t)
 	test_code_text(t)
 	test_code_only_reads(t)
+	if FileLock.works:
+		test_short_lock(t)
+		test_long_lock(t)
+		test_long_lock_and_the_old_save(t)
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "progress: the test folder is gone")
 
@@ -570,6 +575,81 @@ func test_code_only_reads(t: SceneTree) -> void:
 	t._expect(two.code(0) == "second", "progress: and does not change what the editor started from")
 	two.set_code(0, "third")
 	t._expect(_opened("reads").code(0) == "third", "progress: a real edit is saved")
+
+
+## A scanner holds a file for half a second.
+func test_short_lock(t: SceneTree) -> void:
+	var p := _fresh("short")
+	p.create_student("민준")
+	p.add_stars(0, 7)
+	p.set_setting("muted", true)
+	var path := _folder("short").path_join("students/s001.cfg")
+	var settings := _folder("short").path_join("settings.cfg")
+	var lock := FileLock.new(path, 500)
+	p = _reopen("short")
+	t._expect(p.students() == [{"id": "s001", "name": "민준", "stars": 3}] and p.open_student("s001"), "lock: a short one at the start is waited for")
+	lock.free_it(path)
+	lock = FileLock.new(settings, 500)
+	t._expect(_reopen("short").setting("muted", false) == true, "lock: also for the settings")
+	lock.free_it(settings)
+	var failed := _failures(p)
+	for held: String in [path, path + ".bak", settings]:
+		lock = FileLock.new(held, 500)
+		if held == settings:
+			p.set_setting("muted", false)
+		else:
+			p.set_code(1, held)
+		t._expect(failed.is_empty(), "lock: a short one does not stop a write (%s)" % held.get_file())
+		lock.free_it(held)
+	p = _opened("short")
+	t._expect(p.code(1) == path + ".bak" and p.star_mask(0) == 7 and p.setting("muted", true) == false, "lock: all of it is on the disk")
+
+
+## The file stays locked: nothing is lost, and no second student gets the name.
+func test_long_lock(t: SceneTree) -> void:
+	var p := _fresh("long")
+	p.create_student("민준")
+	p.add_stars(0, 7)
+	p.set_code(0, "move()")
+	var before := _bytes(_folder("long"))
+	var path := _folder("long").path_join("students/s001.cfg")
+	var lock := FileLock.new(path, 60000)
+	p = _reopen("long")
+	var begin := Time.get_ticks_msec()
+	p.students()
+	t._expect(Time.get_ticks_msec() - begin < 4500, "lock: a long one is not waited for without end")
+	begin = Time.get_ticks_msec()
+	t._expect(p.name_problem("민준") != "" and p.name_problem("서연") != "", "lock: no name can be given while a student cannot be read")
+	t._expect(p.create_student("민준") == "" and p.student_id() == "" and not p.open_student("s001"), "lock: and no student is made")
+	t._expect(Time.get_ticks_msec() - begin < 500, "lock: it is waited for only once")
+	p.set_code(0, "x")
+	p.add_stars(1, 7)
+	lock.free_it(path)
+	t._expect(_bytes(_folder("long")) == before, "lock: nothing was written")
+	p = _reopen("long")
+	t._expect(p.students() == [{"id": "s001", "name": "민준", "stars": 3}] and p.open_student("s001") and p.code(0) == "move()", "lock: at the next start everything is there")
+	t._expect(p.name_problem("서연") == "" and p.name_problem("민준") != "", "lock: and names work again")
+	# While playing: the change waits in memory and comes with the next write.
+	lock = FileLock.new(path, 60000)
+	var failed := _failures(p)
+	p.set_code(0, "turn_left()")
+	t._expect(failed.size() == 1 and p.code(0) == "turn_left()", "lock: a long one while playing is reported")
+	lock.free_it(path)
+	p.set_code(1, "pick()")
+	p = _opened("long")
+	t._expect(p.code(0) == "turn_left()" and p.code(1) == "pick()" and p.star_mask(0) == 7, "lock: and made up for later")
+
+
+## It could be the student who has taken the old save.
+func test_long_lock_and_the_old_save(t: SceneTree) -> void:
+	_old_file("lockold")
+	var p := _reopen("lockold")
+	p.create_student("민준", true)
+	p.remove_student()
+	var path := _folder("lockold").path_join("removed/s001.cfg")
+	var lock := FileLock.new(path, 60000)
+	t._expect(_reopen("lockold").old_save().is_empty(), "lock: the old save is not offered while a record cannot be read")
+	lock.free_it(path)
 
 
 func _opened(name: String) -> Progress:
