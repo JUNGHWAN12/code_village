@@ -20,6 +20,7 @@ const SYMBOLS := "★☆▶→✕…×·"
 func run(t: SceneTree) -> void:
 	test_files(t)
 	test_rich(t)
+	test_code_in_plain_text(t)
 	test_line_counts(t)
 	await test_label_lines(t)
 	test_contrast(t)
@@ -51,7 +52,7 @@ func test_rich(t: SceneTree) -> void:
 	t._expect(marked == "[bgcolor=#FBDF86]딕셔너리[/bgcolor]", "rich: one marker for every color -> %s" % marked)
 	var both := Paper.rich("[color=#9fd4ff][code]d[k][/code][/color]")
 	t._expect(both == "[bgcolor=#FBDF86][code]d[lb]k][/code][/bgcolor]", "rich: marked code -> %s" % both)
-	t._expect(Paper.rich("s[i] [b]x[/b]") == "s[lb]i] [lb]b]x[lb]/b]", "rich: brackets that are not our tags stay letters")
+	t._expect(Paper.rich("[code]n[/code] s[i] [b]x[/b]") == "[code]n[/code] s[lb]i] [lb]b]x[lb]/b]", "rich: brackets that are not our tags stay letters")
 	t._expect(Paper.rich("[code]a[0]") == "[lb]code]a[lb]0]", "rich: code that never ends stays letters")
 	# What the player sees is the text without the tags.
 	var label := Paper.label(SIZE)
@@ -64,6 +65,37 @@ func test_rich(t: SceneTree) -> void:
 				wrong.append(Levels.number(i))
 	label.free()
 	t._expect(wrong.is_empty(), "rich: no letter of a request or hint gets lost %s" % [wrong])
+
+
+## The runs that get the code font, tags of the marker taken out.
+func _runs(text: String) -> Array:
+	return RegEx.create_from_string("\\[code\\](.*?)\\[/code\\]").search_all(Paper.rich(text)).map(
+			func(m: RegExMatch) -> String: return m.get_string(1).replace("[lb]", "["))
+
+
+func test_code_in_plain_text(t: SceneTree) -> void:
+	var cases := {
+		"목표에서 report(count) 로 보고하세요.": ["report(count)"],
+		"목표에서 report(count)로 보고하세요.": ["report(count)"],
+		"예: {'apple': 2, 'corn': 1}": ["{'apple': 2, 'corn': 1}"],
+		"이에요. count[item] = count.get(item, 0) + 1 로 세요.": ["count[item] = count.get(item, 0) + 1"],
+		"사과 3개를 주워 n 에 넣고 repeat 로 16번, 1.5 배 (왼쪽으로 돌기).": [],
+		"빵을 배달(deliver)하세요. (F 앞으로) 'n칸 걷기'": [],
+		"튜플 (x, y) 로, 글자 \"apple\" 이에요.": ["(x, y)", "\"apple\""],
+		"예: [\"F\", \"R\"] (F 앞으로, R 오른쪽).": ["[\"F\", \"R\"]"],
+		"if on_apple(): 아래, .lower() 는 소문자": ["if on_apple()", ".lower()"],
+		"dx = goal_x() - get_x(). dx 가 음수면": ["dx = goal_x() - get_x()"],
+		"True. total = sum(a) 을": ["total = sum(a)"],
+		"예: say(\"사과 3개 왔어요!\"). f\"{이름}님\"": [],
+		"[code]pick()[/code] 하고 move() 해요.": ["pick()"],
+	}
+	for text in cases:
+		t._expect(_runs(text) == cases[text], "code: %s -> %s" % [text, _runs(text)])
+	var marked := Paper.rich("위치로 가는 [color=#9fd4ff]go(tx, ty)[/color] 함수")
+	t._expect(marked == "위치로 가는 [bgcolor=#FBDF86][code]go(tx, ty)[/code][/bgcolor] 함수", "code: inside a color tag -> %s" % marked)
+	# 20 code letters of 17 px are 170 wide; in the body font the same letters are not.
+	t._expect(Paper.line_count("report(countcountco)", 170, SIZE) == 1 and Paper.line_count("가 report(countcountc)", 170, SIZE) == 2,
+			"code: line_count() measures the code font")
 
 
 func _texts(index: int) -> Array:
@@ -100,7 +132,7 @@ func test_line_counts(t: SceneTree) -> void:
 			if Paper.line_count(hint, WIDTH, SIZE) > 4:
 				long_hints[Levels.number(i)] = true
 	t._expect(over.is_empty(), "lines: a request with its banned line fits in 6 %s" % [over])
-	t._expect(_numbers(long) == [17, 20, 23, 36, 37, 43, 44, 45], "lines: requests of 5 lines or more %s" % [long])
+	t._expect(_numbers(long) == [43], "lines: requests of 5 lines or more %s" % [long])
 	t._expect(long_hints.is_empty(), "lines: a hint fits in 4 %s" % [_numbers(long_hints)])
 
 
@@ -126,13 +158,15 @@ func test_contrast(t: SceneTree) -> void:
 	t._expect(absf(Paper.contrast(Color("#767676"), Color.WHITE) - 4.54) < 0.01, "contrast: a known gray")
 	var pairs := {"ink": [Paper.INK, Paper.PAPER], "soft": [Paper.SOFT, Paper.PAPER], "teal": [Paper.TEAL, Paper.PAPER],
 			"value": [Paper.VALUE, Paper.PAPER], "code": [Paper.CODE_TEXT, Paper.CODE_BG], "line number": [Paper.LINE_NO, Paper.CODE_BG],
-			"marked": [Paper.INK, Paper.MARKER]}
+			"marked": [Paper.INK, Paper.MARKER], "chapter tag": [Paper.PAPER, Paper.CHAPTER_TAG]}
 	for kind in CommandCards.KINDS:
 		pairs["code " + kind] = [Paper.CODE_KIND[kind], Paper.CODE_BG]
 		pairs["card " + kind] = [Paper.INK, Paper.CARD_KIND[kind]]
+		pairs["disabled on card " + kind] = [Paper.theme().get_color("font_disabled_color", "Button"), Paper.CARD_KIND[kind]]
+	pairs["disabled"] = [Paper.theme().get_color("font_disabled_color", "Button"), Paper.PAPER]
 	for pair in pairs:
 		var ratio := Paper.contrast(pairs[pair][0], pairs[pair][1])
-		t._expect(ratio >= 4.5, "contrast: %s %.1f" % [pair, ratio])
+		t._expect(ratio >= 4.5 and pairs[pair][0].a == 1.0, "contrast: %s %.1f" % [pair, ratio])
 
 
 ## Whether the first file of `font` itself has the letter, fallbacks not counted.
@@ -168,6 +202,16 @@ func test_no_blank_letters(t: SceneTree) -> void:
 		own += int(_has(title, String.chr(c)))
 		nowhere += int(not title.has_char(c))
 	t._expect(own == 2479 and nowhere == 0, "title: %d syllables of its own, %d nowhere" % [own, nowhere])
+	# Fonts whose glyph offsets are written another way come back as they are.
+	var short := FontFile.new()
+	var data := (load("res://fonts/NanumSquareRoundEB.ttf") as FontFile).data
+	for i in Paper._u16(data, 4):
+		if data.slice(12 + 16 * i, 16 + 16 * i).get_string_from_ascii() == "head":
+			data[Paper._u32(data, 20 + 16 * i) + 51] = 0
+	short.data = data
+	t._expect(Paper._without_blanks(short) == short, "title: short glyph offsets are left alone")
+	var outlines: FontFile = load("res://fonts/Pretendard-Medium.otf")
+	t._expect(Paper._without_blanks(outlines) == outlines, "title: a font without glyph offsets is left alone")
 	var server := TextServerManager.get_primary_interface()
 	var line := TextLine.new()
 	line.add_string("각갂", title, 24)
@@ -210,7 +254,19 @@ func test_theme(t: SceneTree) -> void:
 	t._expect(theme.default_font == Paper.font("body") and theme.default_font_size == 18, "theme: reading text")
 	t._expect(theme.get_font("font", "Button") == Paper.font("title") and theme.get_color("font_color", "Button") == Paper.INK, "theme: buttons")
 	t._expect(theme.get_font("mono_font", "RichTextLabel") == Paper.font("code") and theme.get_font("font", "CodeEdit") == Paper.font("code"), "theme: code")
+	for type in ["CodeEdit", "TextEdit", "LineEdit"]:
+		var color := "font_uneditable_color" if type == "LineEdit" else "font_readonly_color"
+		var box := theme.get_stylebox("read_only", type) as StyleBoxFlat
+		t._expect(box != null and box.bg_color == Paper.CODE_BG and theme.get_color(color, type) == Paper.CODE_TEXT,
+				"theme: a read-only %s looks the same" % type)
+	t._expect(ProjectSettings.get_setting("internationalization/locale/include_text_server_data") == true,
+			"theme: the exported game can break lines between words")
 	var small: Array = []
+	var label := Paper.label(16)
+	for item in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+		if label.get_theme_font_size(item) < 16:
+			small.append("label/" + item)
+	label.free()
 	for type in theme.get_font_size_type_list():
 		for item in theme.get_font_size_list(type):
 			if theme.get_font_size(item, type) < 16:
@@ -226,6 +282,7 @@ func test_sketch(t: SceneTree) -> void:
 		for box in [Vector2(142, 60), Vector2(44, 42), Vector2(20, 33), Vector2(8, 8), Vector2(1, 1), Vector2.ZERO]:
 			Paper.sketch(canvas, Rect2(Vector2(5, 5), box), Paper.CARD_KIND["value"], false, 3)
 			Paper.sketch(canvas, Rect2(Vector2(5, 5), box), Color.TRANSPARENT, true, 3)
+			Paper.sketch(canvas, Rect2(Vector2(5, 5), box), Color.TRANSPARENT, false, 3, true)
 			drawn[0] += 1)
 	t.root.add_child(canvas)
 	await t.process_frame

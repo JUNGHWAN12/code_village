@@ -7,6 +7,8 @@ const INK := Color("#22304A")
 const SOFT := Color("#4E586E")
 const PENCIL := Color("#4A5268")
 const TEAL := Color("#0B7F7B")
+## The name tag of the chapter being played.
+const CHAPTER_TAG := Color("#096E6A")
 const CODE_BG := Color("#132747")
 const CODE_TEXT := Color("#E8EEFB")
 const LINE_NO := Color("#9AA6C1")
@@ -96,7 +98,7 @@ static func theme() -> Theme:
 	for state in ["font_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		out.set_color(state, "Button", INK)
 	out.set_color("font_hover_color", "Button", TEAL)
-	out.set_color("font_disabled_color", "Button", Color(INK, 0.4))
+	out.set_color("font_disabled_color", "Button", SOFT)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		out.set_stylebox(state, "Button", _margins(StyleBoxEmpty.new(), 10, 4))
 	var ring := _flat(Color.TRANSPARENT, 9)
@@ -111,7 +113,11 @@ static func theme() -> Theme:
 		out.set_color("font_placeholder_color", type, LINE_NO)
 		out.set_color("caret_color", type, RUN_EDGE)
 		out.set_color("selection_color", type, Color(CODE_KIND[CommandCards.CHECK], 0.3))
-		out.set_stylebox("normal", type, _margins(_flat(CODE_BG, 7), 12, 6))
+		# Read-only while a program runs, and it must look the same then.
+		out.set_color("font_uneditable_color" if type == "LineEdit" else "font_readonly_color", type, CODE_TEXT)
+		var box := _margins(_flat(CODE_BG, 7), 12, 6)
+		out.set_stylebox("normal", type, box)
+		out.set_stylebox("read_only", type, box)
 		out.set_stylebox("focus", type, StyleBoxEmpty.new())
 	out.set_color("line_number_color", "CodeEdit", LINE_NO)
 	out.set_constant("line_spacing", "CodeEdit", 10)  # 32 px from line to line
@@ -139,8 +145,9 @@ static func label(size: int) -> RichTextLabel:
 
 
 ## The pencil line around everything that can be pressed: drawn twice, never quite straight. The
-## same `seed_value` gives the same line. A transparent `fill` leaves the inside alone.
-static func sketch(on: CanvasItem, rect: Rect2, fill: Color, thin: bool, seed_value: int) -> void:
+## same `seed_value` gives the same line. A transparent `fill` leaves the inside alone. A button that
+## is `disabled` for now gets a lighter line.
+static func sketch(on: CanvasItem, rect: Rect2, fill: Color, thin: bool, seed_value: int, disabled: bool = false) -> void:
 	if rect.size.x < 2.0 or rect.size.y < 2.0:
 		return
 	var rng := RandomNumberGenerator.new()
@@ -148,12 +155,13 @@ static func sketch(on: CanvasItem, rect: Rect2, fill: Color, thin: bool, seed_va
 	var line := _wobbly(rect, thin, 0.9 if thin else 1.1, rng)
 	if fill.a > 0.0:
 		on.draw_colored_polygon(line.slice(0, -1), fill)
-	on.draw_polyline(line, PENCIL, 1.25 if thin else 1.7, true)
-	on.draw_polyline(_wobbly(rect, thin, 1.3 if thin else 1.9, rng), Color(PENCIL, 0.45), 0.6 if thin else 0.9, true)
+	var strength := 0.4 if disabled else 1.0
+	on.draw_polyline(line, Color(PENCIL, strength), 1.25 if thin else 1.7, true)
+	on.draw_polyline(_wobbly(rect, thin, 1.3 if thin else 1.9, rng), Color(PENCIL, 0.45 * strength), 0.6 if thin else 0.9, true)
 
 
 ## Level texts as rich text: every highlight color becomes the one yellow marker, and code gets
-## the code font. Any other bracket is a letter.
+## the code font. A text without [code] tags has its code found by itself. Any other bracket is a letter.
 static func rich(text: String) -> String:
 	var out := ""
 	for part in _parts(text):
@@ -189,6 +197,83 @@ static func contrast(a: Color, b: Color) -> float:
 
 ## The text cut into [{"text", "code", "marked"}], with the [code] and [color] tags taken out.
 static func _parts(text: String) -> Array[Dictionary]:
+	var parts := _tagged_parts(text)
+	if text.contains("[code]"):
+		return parts
+	var out: Array[Dictionary] = []
+	for part in parts:
+		var plain: String = part["text"]
+		var at := 0
+		for run in _code_runs(plain):
+			if run.x > at:
+				out.append({"text": plain.substr(at, run.x - at), "code": false, "marked": part["marked"]})
+			out.append({"text": plain.substr(run.x, run.y - run.x), "code": true, "marked": part["marked"]})
+			at = run.y
+		if at < plain.length():
+			out.append({"text": plain.substr(at), "code": false, "marked": part["marked"]})
+	return out
+
+
+## Where the code is in a text without tags, as [start, end) pairs: runs of ASCII with a bracket, a
+## quote, "=" or "_" in them, without the punctuation of the sentence around them.
+static func _code_runs(text: String) -> Array[Vector2i]:
+	var ascii := RegEx.create_from_string("[ -~]+")
+	var sign := RegEx.create_from_string("[()\\[\\]{}=_\"']")
+	var word := RegEx.create_from_string("^\\(\\w+\\)$")  # 배달(deliver)
+	var out: Array[Vector2i] = []
+	for found in ascii.search_all(_without_prose_marks(text)):
+		var start := found.get_start()
+		var end := found.get_end()
+		while start < end and text[start] in " .,:;!?/" and not (text[start] == "." and start + 1 < end and _is_letter(text[start + 1])):
+			start += 1
+		while start < end and text[end - 1] in " .,:;!?/":
+			end -= 1
+		var run := text.substr(start, end - start)
+		if sign.search(run) != null and word.search(run) == null:
+			out.append(Vector2i(start, end))
+	return out
+
+
+## The text with "·" for every character that belongs to the sentence and not to code: brackets and
+## quotes around Korean or without their other half, and the full stop between two sentences.
+static func _without_prose_marks(text: String) -> String:
+	var out := text
+	var korean := RegEx.create_from_string("[^ -~]")
+	var open: Array[int] = []
+	var at := 0
+	while at < text.length():
+		var c := text[at]
+		if c in "\"'" and out[at] == c:
+			var end := text.find(c, at + 1)
+			if end >= 0 and korean.search(text.substr(at, end - at)) == null:
+				at = end  # A string: nothing in it counts.
+			else:
+				out[at] = "·"
+				if end >= 0:
+					out[end] = "·"
+		elif c in "([{":
+			open.append(at)
+		elif c in ")]}":
+			if open.is_empty() or not text[open[-1]] + c in ["()", "[]", "{}"]:
+				out[at] = "·"
+			elif korean.search(text.substr(open[-1], at - open[-1])) != null:
+				out[open.pop_back()] = "·"
+				out[at] = "·"
+			else:
+				open.pop_back()
+		elif c == "." and text.substr(at + 1, 1) == " ":
+			out[at] = "·"
+		at += 1
+	for bracket in open:
+		out[bracket] = "·"
+	return out
+
+
+static func _is_letter(c: String) -> bool:
+	return c == "_" or c.to_lower() != c.to_upper()
+
+
+static func _tagged_parts(text: String) -> Array[Dictionary]:
 	var tags := RegEx.create_from_string("(?s)\\[code\\](.*?)\\[/code\\]|\\[color=[^\\]]*\\]|\\[/color\\]")
 	var out: Array[Dictionary] = []
 	var marked := false
@@ -206,9 +291,9 @@ static func _parts(text: String) -> Array[Dictionary]:
 	return out
 
 
-## Code letters look bigger than the letters around them.
+## Code letters look bigger than the letters around them. No letter goes under 16.
 static func _code_size(size: int) -> int:
-	return size - 1
+	return maxi(16, size - 1)
 
 
 static func _flat(color: Color, radius: int) -> StyleBoxFlat:
@@ -264,6 +349,9 @@ static func _without_blanks(source: FontFile) -> FontFile:
 	for i in _u16(data, 4):
 		var entry := 12 + 16 * i
 		entries[data.slice(entry, entry + 4).get_string_from_ascii()] = entry
+	# Only for TrueType outlines with long glyph offsets (indexToLocFormat 1).
+	if not entries.has("loca") or _u16(data, _u32(data, entries["head"] + 8) + 50) != 1:
+		return source
 	var glyphs: int = _u32(data, entries["loca"] + 8)
 	var groups: Array[PackedInt32Array] = []  # first letter, last letter, glyph of the first
 	for letter in source.get_supported_chars():
