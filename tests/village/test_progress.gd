@@ -13,6 +13,12 @@ func run(t: SceneTree) -> void:
 	test_next_level(t)
 	test_broken_file(t)
 	test_unfinished_write(t)
+	test_backup(t)
+	test_backup_while_playing(t)
+	test_no_good_file_while_playing(t)
+	test_cut_short(t)
+	test_first_swap_fails(t)
+	test_first_swap_fails_old_save(t)
 	test_write_fails(t)
 	test_failed_write_keeps_the_record(t)
 	test_two_windows(t)
@@ -21,8 +27,10 @@ func run(t: SceneTree) -> void:
 	test_read_only(t)
 	test_remove_rename(t)
 	test_remove_keeps_both_files(t)
+	test_remove_with_leftovers(t)
 	test_locks_skin_settings(t)
 	test_code_text(t)
+	test_code_only_reads(t)
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "progress: the test folder is gone")
 
@@ -62,6 +70,12 @@ func _write(path: String, text: String) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(text)
+	file.close()
+
+
+func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
 	file.close()
 
 
@@ -214,6 +228,133 @@ func test_unfinished_write(t: SceneTree) -> void:
 	t._expect(p.students().size() == 1 and p.students()[0]["name"] == "민준" and not FileAccess.file_exists(path + ".tmp"), "progress: next to a good file the .tmp goes away")
 
 
+func test_backup(t: SceneTree) -> void:
+	var p := _fresh("bak")
+	p.create_student("민준")
+	p.add_stars(0, 7)
+	p.set_code(0, "move()")
+	var path := _folder("bak").path_join("students/s001.cfg")
+	t._expect(FileAccess.file_exists(path + ".bak") and p.students().size() == 1, "backup: kept, and not a student")
+	var zeros := PackedByteArray()
+	zeros.resize(200)
+	var good := FileAccess.get_file_as_bytes(path)
+	var cut := good.slice(0, good.get_string_from_utf8().find("[meta]"))  # whole lines, but not all of them
+	for bad: PackedByteArray in ["[x\n".to_utf8_buffer(), PackedByteArray(), zeros, cut]:
+		p.set_code(1, "a%d" % bad.size())
+		p.set_code(1, "b%d" % bad.size())
+		_write_bytes(path, bad)
+		var before := _bytes(_folder("bak"))
+		var reader := Progress.new(_folder("bak"), true)
+		t._expect(reader.students().size() == 1 and _bytes(_folder("bak")) == before, "backup: read only uses it and moves nothing (%d bytes)" % bad.size())
+		p = _reopen("bak")
+		t._expect(p.students().size() == 1 and p.open_student("s001") and p.star_mask(0) == 7 and p.code(1) == "a%d" % bad.size(), "backup: a bad file of %d bytes" % bad.size())
+	var broken := _bytes(_folder("bak")).keys().filter(func(file: String) -> bool: return ".broken" in file)
+	t._expect(broken.size() == 4, "backup: the bad files are kept")
+	p.set_code(1, "new")
+	_write_bytes(path + ".tmp", cut)
+	DirAccess.remove_absolute(path)
+	p = _reopen("bak")
+	t._expect(p.open_student("s001") and p.star_mask(0) == 7, "backup: used when the .tmp is not complete")
+	p.set_code(1, "newer")
+	DirAccess.remove_absolute(path)
+	t._expect(_reopen("bak").create_student("서연") == "s002", "backup: its number is in use")
+
+
+func test_backup_while_playing(t: SceneTree) -> void:
+	var p := _fresh("playing")
+	p.create_student("민준")
+	p.set_code(0, "one")
+	p.set_code(1, "two")
+	_write(_folder("playing").path_join("students/s001.cfg"), "")
+	p.students()  # puts the older backup in place
+	p.add_stars(2, 1)
+	p = _reopen("playing")
+	p.open_student("s001")
+	t._expect(p.code(0) == "one" and p.code(1) == "two" and p.stars(2) == 1, "backup: what this window knew goes on top")
+
+
+func test_no_good_file_while_playing(t: SceneTree) -> void:
+	var p := _fresh("nofile")
+	p.create_student("민준")
+	p.add_stars(0, 7)
+	var path := _folder("nofile").path_join("students/s001.cfg")
+	_write(path, "")
+	DirAccess.remove_absolute(path + ".bak")
+	t._expect(p.students().size() == 1, "backup: no file is left, the open student stays in the list")
+	p.create_student("서연")
+	t._expect(p.open_student("s001") and p.star_mask(0) == 7, "backup: and is written again when the next student opens")
+
+
+## The files a power cut leaves between two steps of a write or a move.
+func test_cut_short(t: SceneTree) -> void:
+	var p := _fresh("cut")
+	p.create_student("민준")
+	p.set_code(0, "old")
+	var path := _folder("cut").path_join("students/s001.cfg")
+	var old := FileAccess.get_file_as_bytes(path)
+	p.set_code(0, "new")
+	var new := FileAccess.get_file_as_bytes(path)
+	_write_bytes(path + ".bak", old)
+	DirAccess.rename_absolute(path, path + ".tmp")
+	p = _reopen("cut")
+	t._expect(p.open_student("s001") and p.code(0) == "new", "cut: before the swap, the .tmp is newer than the backup")
+	p.remove_student()
+	_write_bytes(path + ".bak", old)
+	p = _reopen("cut")
+	t._expect(p.students().is_empty() and p.removed_id("민준") == "s001", "cut: removed, the backup still in students/")
+	t._expect(p.restore_student("s001") and p.code(0) == "new", "cut: and it comes back whole")
+	_write_bytes(_folder("cut").path_join("removed/s001.cfg.bak"), new)
+	p = _reopen("cut")
+	t._expect(p.students().size() == 1 and p.removed_id("민준") == "", "cut: restored, the backup still in removed/")
+
+
+func test_first_swap_fails(t: SceneTree) -> void:
+	for renamed: bool in [false, true]:
+		var name := "swap%d" % int(renamed)
+		var p := _fresh(name)
+		var path := _folder(name).path_join("students/s001.cfg")
+		DirAccess.make_dir_recursive_absolute(path.path_join("in the way"))
+		var failed := _failures(p)
+		p.create_student("민준")
+		p.set_code(0, "move()")
+		t._expect(failed.size() == 2 and p.student_id() == "s001", "swap: the first one fails and is reported")
+		var after_cut := Progress.new(_folder(name), true)
+		t._expect(after_cut.open_student("s001") and after_cut.code(0) == "move()", "swap: the .tmp is up to date meanwhile")
+		_wipe(path)
+		failed.clear()
+		p.students()
+		if renamed:
+			p.rename_student("서연")
+		p.add_stars(0, 7)
+		p = _reopen(name)
+		t._expect(failed.is_empty() and p.students() == [{"id": "s001", "name": "서연" if renamed else "민준", "stars": 3}], "swap: still one student afterwards")
+		t._expect(p.open_student("s001") and p.code(0) == "move()", "swap: with everything")
+
+
+func test_first_swap_fails_old_save(t: SceneTree) -> void:
+	_old_file("swapold")
+	var p := _reopen("swapold")
+	var path := _folder("swapold").path_join("students/s001.cfg")
+	DirAccess.make_dir_recursive_absolute(path.path_join("in the way"))
+	p.create_student("민준", true)
+	_wipe(path)
+	t._expect(p.old_save().is_empty(), "swap: the old save is taken")
+	p.add_stars(2, 7)
+	p = _reopen("swapold")
+	t._expect(p.students() == [{"id": "s001", "name": "민준", "stars": 8}], "swap: one student has the old save")
+	t._expect(p.open_student("s001") and p.code(0) == "move()\n" and p.old_save().is_empty(), "swap: with its code, taken once")
+	# Another window took the number while this one could not write.
+	_wipe(_folder("swapold"))
+	_write(_folder("swapold"), "in the way")
+	p = _reopen("swapold")
+	p.create_student("민준")
+	DirAccess.remove_absolute(_folder("swapold"))
+	_reopen("swapold").create_student("서연")
+	p.add_stars(0, 7)
+	p = _reopen("swapold")
+	t._expect(p.students().size() == 2 and p.open_student("s001") and p.student_name() == "서연" and p.total_stars() == 0, "swap: another student's file is not taken over")
+
+
 func test_write_fails(t: SceneTree) -> void:
 	_wipe(_folder("fails"))
 	_write(_folder("fails"), "in the way")
@@ -256,7 +397,7 @@ func test_two_windows(t: SceneTree) -> void:
 	one.set_code(0, "first")
 	var two := _reopen("two")
 	two.open_student("s001")
-	var shown := two.code(0)
+	var shown := two.start_edit(0)
 	one.add_stars(0, 7)
 	two.add_stars(1, 1)
 	one.set_code(0, "second")
@@ -343,6 +484,30 @@ func test_remove_keeps_both_files(t: SceneTree) -> void:
 	t._expect(not p.restore_student("s001") and _bytes(_folder("both")) == before, "progress: restoring does not replace a student")
 
 
+func test_remove_with_leftovers(t: SceneTree) -> void:
+	var p := _fresh("left")
+	p.create_student("민준")
+	p.add_stars(0, 7)
+	p.set_code(0, "move()")
+	var here := _folder("left").path_join("students/s001.cfg")
+	var there := _folder("left").path_join("removed/s001.cfg")
+	_write(here + ".tmp", "[meta]\n\nstudent=\"민준\"\n")
+	p.remove_student()
+	t._expect(FileAccess.file_exists(there) and FileAccess.file_exists(there + ".bak") and _reopen("left").students().is_empty(), "leftovers: the backup goes along, the student stays removed")
+	_write(there, "")
+	p = _reopen("left")
+	t._expect(p.removed_id("민준") == "s001" and p.restore_student("s001") and p.star_mask(0) == 7, "leftovers: a removed student comes back from the backup")
+	p.set_code(0, "turn_left()")
+	p.remove_student()
+	p.restore_student("s001")
+	t._expect(FileAccess.file_exists(here + ".bak") and not FileAccess.file_exists(there + ".bak"), "leftovers: the backup comes back too")
+	_write(here, "")
+	DirAccess.remove_absolute(here + ".bak")
+	p.remove_student()
+	p = _reopen("left")
+	t._expect(p.restore_student("s001") and p.code(0) == "turn_left()", "leftovers: with no good file left, the open record is written before it is removed")
+
+
 func test_locks_skin_settings(t: SceneTree) -> void:
 	var o := Levels.order()
 	var p := _fresh("locks")
@@ -387,5 +552,27 @@ func test_code_text(t: SceneTree) -> void:
 	p.set_code(3, "")
 	p = _reopen("text")
 	p.open_student("s001")
-	t._expect(p.code(1) == text and failed.is_empty(), "progress: code comes back letter by letter")
+	t._expect(p.start_edit(1) == text and p.code(1) == text and failed.is_empty(), "progress: code comes back letter by letter")
 	t._expect(p.code(3) == "" and p.has_own_code(3), "progress: an emptied editor stays empty")
+
+
+func test_code_only_reads(t: SceneTree) -> void:
+	var one := _fresh("reads")
+	one.create_student("민준")
+	one.set_code(0, "first")
+	var two := _reopen("reads")
+	two.open_student("s001")
+	var shown := two.start_edit(0)
+	one.set_code(0, "second")
+	two.add_stars(0, 1)
+	t._expect(two.code(0) == "second" and two.has_own_code(0), "progress: code() gives the newest code")
+	two.set_code(0, shown)
+	t._expect(two.code(0) == "second", "progress: and does not change what the editor started from")
+	two.set_code(0, "third")
+	t._expect(_opened("reads").code(0) == "third", "progress: a real edit is saved")
+
+
+func _opened(name: String) -> Progress:
+	var p := _reopen(name)
+	p.open_student("s001")
+	return p

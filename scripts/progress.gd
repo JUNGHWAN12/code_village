@@ -3,13 +3,16 @@ extends RefCounted
 ## Stars, code and settings on the disk: one file per student, because several share a PC.
 ##   <folder>/students/s001.cfg  the keys of the old progress.cfg, plus meta/student (the name)
 ##                               and meta/from_old (this student took the old save)
+##   <folder>/students/s001.cfg.bak  the record before the last write
 ##   <folder>/removed/           files of students taken off the list
 ##   <folder>/settings.cfg       what belongs to the PC: pc/muted, pc/fullscreen, pc/recent (ids)
 ##   <folder>/progress.cfg       the save from before the student files; only ever read
-## A file that cannot be understood is renamed to .broken and never written over.
+## A file that cannot be understood is renamed to .broken and never written over; the .tmp of an
+## unfinished write or else the .bak takes its place.
 ## While nobody is open, changes stay in memory and are dropped when a student opens.
 
-## A write did not reach the disk. The change stays in memory and goes along with the next write.
+## A write did not reach the disk. The change stays in memory and every later write tries it again, up to
+## the one made when another student opens. If that fails too, the change is lost.
 signal save_failed
 
 const MAX_NAME: int = 12
@@ -26,8 +29,10 @@ var _read_only: bool
 var _id: String = ""
 var _data := ConfigFile.new()  # the open student's record
 var _changed: Dictionary = {}  # [section, key] not on the disk yet
-var _shown: Dictionary = {}  # level -> its code as this window last gave or got it
+var _editing: Dictionary = {}  # level -> the code its editor started from, see start_edit()
 var _on_disk: bool = false  # the open student has had a file
+var _first_name: String = ""  # the name in the last try to write a student who has no file yet
+var _restored: Dictionary = {}  # ids whose file was replaced by its .tmp or .bak since a student opened
 var _settings := ConfigFile.new()
 var _settings_changed: Dictionary = {}
 
@@ -43,7 +48,7 @@ func _init(folder: String = "user://", read_only: bool = false) -> void:
 ## [{"id": "s001", "name": "민준", "stars": 12}], last opened first.
 func students() -> Array[Dictionary]:
 	var found := _records(STUDENTS)
-	if _id != "" and (found.has(_id) or not _on_disk):
+	if _id != "" and (found.has(_id) or not _has(REMOVED, _id)):
 		found[_id] = _data
 	var ids := _recent().filter(func(id: Variant) -> bool: return found.has(id))
 	for id: String in found:
@@ -83,7 +88,7 @@ func create_student(text: String, take_old: bool = false) -> String:
 					if [section, key] != ["meta", "muted"]:  # belongs to the PC now
 						_data.set_value(section, key, old.get_value(section, key))
 		_data.set_value("meta", "from_old", true)
-	# The name goes last: a file cut off while it was first written has none and is not taken for a whole one.
+		_mark_all()
 	_put("meta", "student", text.strip_edges())
 	if old != null and old.has_section_key("meta", "muted") and not _settings.has_section_key("pc", "muted"):
 		set_setting("muted", old.get_value("meta", "muted"))
@@ -119,9 +124,8 @@ func restore_student(id: String) -> bool:
 
 
 func open_student(id: String) -> bool:
-	_save()  # another try for what an earlier write could not save
-	if id == _id and not _changed.is_empty():
-		return true
+	if not _save() and id == _id:
+		return true  # its unsaved changes are only here
 	var data := _read_record(STUDENTS, id)
 	if data == null:
 		return false
@@ -129,6 +133,7 @@ func open_student(id: String) -> bool:
 	_id = id
 	_data = data
 	_on_disk = true
+	_restored.clear()
 	_remember()
 	return true
 
@@ -147,10 +152,10 @@ func rename_student(text: String) -> String:
 ## Takes the open student off the list. The file is moved, not deleted; if that fails the student stays open.
 func remove_student() -> void:
 	if _id != "" and not _read_only:
-		_save()
-		if not _changed.is_empty():
+		_read_record(STUDENTS, _id)  # puts the file in order; with none left, _save() writes a new one
+		if not _save():
 			return
-		if FileAccess.file_exists(_path(STUDENTS, _id)) and not _move(_id, STUDENTS, REMOVED):
+		if _has(STUDENTS, _id) and not _move(_id, STUDENTS, REMOVED):
 			save_failed.emit()
 			return
 	_close()
@@ -193,26 +198,28 @@ func total_stars() -> int:
 
 ## The saved code of level i, else the level's starter.
 func code(i: int) -> String:
-	_shown[i] = _saved_code(i)
-	return _shown[i]
+	return str(_data.get_value("code", str(i), Levels.ALL[i]["starter"]))
 
 
 ## True when the saved code differs from the level's starter.
 func has_own_code(i: int) -> bool:
-	return _saved_code(i) != Levels.ALL[i]["starter"]
+	return code(i) != Levels.ALL[i]["starter"]
 
 
-## Text that is the same as code() gave is no edit: another window may have saved a newer one since.
+## The code to put into the editor. Remembers it, so that set_code() can tell an edit from text that only
+## stood there while another window saved newer code.
+func start_edit(i: int) -> String:
+	_editing[i] = code(i)
+	return _editing[i]
+
+
+## Saves the editor's text, unless it is still what start_edit() gave.
 func set_code(i: int, text: String) -> void:
-	if text != _shown.get(i, _saved_code(i)):
-		_shown[i] = text
+	if text != _editing.get(i, code(i)):
+		_editing[i] = text
 		_put("code", str(i), text)
 	else:
 		_save()  # an earlier write may still be waiting
-
-
-func _saved_code(i: int) -> String:
-	return str(_data.get_value("code", str(i), Levels.ALL[i]["starter"]))
 
 
 # --- Levels and robot color ---------------------------------------------------
@@ -312,11 +319,15 @@ static func _total_in(data: ConfigFile) -> int:
 	return total
 
 
+func _has(place: String, id: String) -> bool:
+	return FileAccess.file_exists(_path(place, id))
+
+
 func _path(place: String, id: String) -> String:
 	return _folder.path_join(place).path_join(id + ".cfg")
 
 
-## Every number in use in students/ or removed/ counts, also that of a .broken file.
+## Every number in use in students/ or removed/ counts, also that of a .bak or .broken file.
 func _next_id() -> String:
 	var top := 0
 	for place in [STUDENTS, REMOVED]:
@@ -342,29 +353,38 @@ func _find_files(place: String, pattern: String) -> PackedStringArray:
 ## id -> record for every readable file in students/ or removed/.
 func _records(place: String) -> Dictionary:
 	var out := {}
-	for id in _find_files(place, "^(s\\d+)\\.cfg(\\.tmp)?$"):
+	for id in _find_files(place, "^(s\\d+)\\.cfg(\\.tmp|\\.bak)?$"):
 		var data := _read_record(place, id)
 		if data != null:
 			out[id] = data
 	return out
 
 
-## A student's record, or null. A .tmp counts only when its file is missing: the write stopped just
-## before the swap.
+## A student's record, or null. When the file is missing or bad, the .tmp takes its place (a write that
+## stopped just before the swap), else the .bak.
 func _read_record(place: String, id: String) -> ConfigFile:
 	var path := _path(place, id)
-	var tmp := path + ".tmp"
 	var data := _load_record(path)
-	if not FileAccess.file_exists(tmp):
-		return data
 	if data != null:
-		if not _read_only:
-			DirAccess.remove_absolute(tmp)
-	elif not FileAccess.file_exists(path):
-		data = _load_record(tmp)
-		if data != null and not _read_only:
-			DirAccess.rename_absolute(tmp, path)
-	return data
+		if not _read_only and FileAccess.file_exists(path + ".tmp"):
+			DirAccess.remove_absolute(path + ".tmp")
+		return data
+	if FileAccess.file_exists(path) and not _read_only:
+		return null  # there, but it cannot be opened now
+	if _has(REMOVED if place == STUDENTS else STUDENTS, id):
+		return null  # moved there; a .tmp or .bak here is a leftover
+	for spare: String in [".tmp", ".bak"]:
+		data = _load_record(path + spare)
+		if data != null:
+			_restored[id] = true
+			if not _read_only:
+				DirAccess.rename_absolute(path + spare, path)
+			return data
+		if FileAccess.file_exists(path + spare) and not _read_only:
+			return null  # it cannot be opened now, and it is newer than what comes next
+	if id == _id:
+		_mark_all()  # the open record is the only copy now
+	return null
 
 
 ## Sets a file aside when it makes no sense (a record always has a name). One that only cannot be
@@ -382,7 +402,7 @@ func _load_record(path: String) -> ConfigFile:
 func _set_aside(path: String) -> void:
 	if _read_only:
 		return
-	var aside := path.trim_suffix(".tmp") + ".broken"
+	var aside := path.trim_suffix(".tmp").trim_suffix(".bak") + ".broken"
 	var free := aside
 	var n := 1
 	while FileAccess.file_exists(free):
@@ -411,39 +431,56 @@ func _put(section: String, key: String, value: Variant) -> void:
 	_save()
 
 
+## The whole record goes on top in the next write.
+func _mark_all() -> void:
+	for section in _data.get_sections():
+		for key in _data.get_section_keys(section):
+			_changed[[section, key]] = true
+
+
 func _close() -> void:
 	_save()
 	_id = ""
 	_data = ConfigFile.new()
 	_changed.clear()
-	_shown.clear()
+	_editing.clear()
 	_on_disk = false
+	_first_name = ""
 
 
-## Writes what changed since the last write. The file is read again first, since another game window
-## may have the same student open.
-func _save() -> void:
+## Writes what changed since the last write. Returns false when changes are still waiting. The file is
+## read again first, since another game window may have the same student open.
+func _save() -> bool:
 	if _read_only or _id == "" or _changed.is_empty():
-		return
+		return true
 	var place := STUDENTS
-	var disk: ConfigFile = null
-	if _on_disk:
-		# Removed in another window: the record is kept up to date where it is now.
-		if not FileAccess.file_exists(_path(STUDENTS, _id)) and FileAccess.file_exists(_path(REMOVED, _id)):
+	var disk := _read_record(STUDENTS, _id)
+	if disk == null and not _has(STUDENTS, _id):
+		var removed := _read_record(REMOVED, _id)
+		if _has(REMOVED, _id):  # by another window: the record is kept up to date where it is now
 			place = REMOVED
-		disk = _read_record(place, _id)
-		if disk != null:
-			_merge_into(disk)
-	elif FileAccess.file_exists(_path(STUDENTS, _id)):
-		_id = _next_id()  # taken by another window while this one could not write
-	var path := _path(place, _id)
+			disk = removed
+	if disk != null and not _on_disk:
+		if _name_in(disk) == _first_name:
+			_on_disk = true  # an earlier try of this window that got into place after all
+		else:
+			_id = _next_id()  # another window's student took the number
+			place = STUDENTS
+			disk = null
+	if disk != null:
+		if _restored.has(_id):
+			_mark_all()  # that file is older than what this window knows
+		_merge_into(disk)
+	if not _on_disk:
+		_first_name = student_name()
 	# A file that is there but could not be read must not be written over.
-	var unread := disk == null and FileAccess.file_exists(path)
-	if not unread and _write(_data, path):
-		_on_disk = true
-		_changed.clear()
-	else:
+	if (disk == null and _has(place, _id)) or not _write_record(_data, _path(place, _id)):
 		save_failed.emit()
+		return false
+	_on_disk = true
+	_changed.clear()
+	_restored.erase(_id)
+	return true
 
 
 ## Takes over the record on the disk, with this window's changes. Stars from both add up.
@@ -479,24 +516,53 @@ func _save_settings() -> void:
 		save_failed.emit()
 
 
-## Moves a student's file between students/ and removed/, never over another file.
+## Moves a student's file between students/ and removed/, never over another file. The backup follows; if
+## it stays behind, _read_record() knows it for a leftover.
 func _move(id: String, from: String, to: String) -> bool:
+	var source := _path(from, id)
 	var target := _path(to, id)
-	return (
-		not FileAccess.file_exists(target)
-		and DirAccess.make_dir_recursive_absolute(target.get_base_dir()) == OK
-		and DirAccess.rename_absolute(_path(from, id), target) == OK
-	)
+	if (
+		FileAccess.file_exists(target)
+		or DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK
+		or DirAccess.rename_absolute(source, target) != OK
+	):
+		return false
+	if FileAccess.file_exists(source + ".bak"):
+		DirAccess.rename_absolute(source + ".bak", target + ".bak")
+	if FileAccess.file_exists(source + ".tmp"):
+		DirAccess.remove_absolute(source + ".tmp")
+	return true
 
 
-## Writes a .tmp first and swaps it in, so the old file stays whole until the new one is.
-static func _write(data: ConfigFile, path: String) -> bool:
+## Writes a student's record and keeps the one before it as .bak.
+static func _write_record(data: ConfigFile, path: String) -> bool:
+	# A .tmp that could not be put in place is the newest copy, so it must not be the one written over.
+	if FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path):
+		if DirAccess.rename_absolute(path + ".tmp", path + ".bak") != OK:
+			return false
+	# The name goes to the very end: a file that was cut off has none and is not taken for a whole one.
+	var meta := {}
+	for key in data.get_section_keys("meta"):
+		meta[key] = data.get_value("meta", key)
+	data.erase_section("meta")
+	for key: String in meta:
+		if key != "student":
+			data.set_value("meta", key, meta[key])
+	data.set_value("meta", "student", meta["student"])
+	return _write(data, path, true)
+
+
+## Writes a .tmp first and swaps it in, so there is a whole file at every moment.
+static func _write(data: ConfigFile, path: String, backup: bool = false) -> bool:
 	if DirAccess.make_dir_recursive_absolute(path.get_base_dir()) != OK:
 		return false
 	var tmp := path + ".tmp"
 	# save() does not notice a full disk, so the file is read back.
 	var whole := data.save(tmp) == OK and FileAccess.get_file_as_string(tmp) == data.encode_to_text()
-	if whole and DirAccess.rename_absolute(tmp, path) == OK:
+	var ready := whole
+	if whole and backup and FileAccess.file_exists(path):
+		ready = DirAccess.rename_absolute(path, path + ".bak") == OK
+	if ready and DirAccess.rename_absolute(tmp, path) == OK:
 		return true
 	# After a failed swap the .tmp may be the only copy left.
 	if FileAccess.file_exists(tmp) and (not whole or FileAccess.file_exists(path)):
