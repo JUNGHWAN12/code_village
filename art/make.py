@@ -12,6 +12,8 @@ import os
 import subprocess
 import sys
 import threading
+import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -23,6 +25,7 @@ INDEX = HERE.parent / "assets" / "sprites.json"
 CELL = 192              # pixels per cell of everything that stands in the village
 MARGIN = 0.15           # free space around a toy, in cells
 TILE = 1.02             # width of a tile's picture in cells: neighbours overlap a little, so no gap can open
+SEEN = 0.05             # alpha from which a pixel counts for the box of a picture
 MARK = "@picture "      # a worker process reports a finished picture on a line that starts like this
 LAWN, PLANK = "#A0AA8A", "#EADCC4"
 
@@ -78,6 +81,12 @@ def pictures():
     p["fence"] = Picture(lambda: scenery.fence((-0.5, 0), (0.5, 0), 3))
     p["button_run"] = Picture(lambda: models.button(142, 60, 18), ground="#FBFCFA", shadow=0.55)
     return p
+
+
+def outputs(name, pic=None):
+    """The names of all pictures that come out of one photo: the masks of the robot have no photo of their own."""
+    masks = [name + "_m"] if pic and pic.layer in ("body", "head") else []
+    return [name, *masks, *(["robot_screen"] if pic and pic.layer == "head" else [])]
 
 
 def scaled(s, build):
@@ -174,12 +183,12 @@ def make(name, pic, samples, threads):
         cover[:, beyond] = 0
         shadow[:, beyond] = end_shadow[:, beyond]
         shadow[:, :np.argmin(beyond)] = 0
-    out = {}
-    if pic.layer in ("body", "head"):
+    out, names = {}, outputs(name, pic)
+    if name + "_m" in names:
         mask = np.clip(ink.painted_area(lambda m: m.startswith("paint_" + toy.TINT)) / np.maximum(cover, 1e-3), 0, 1) * (cover > 0.02)
         toy_color, mask = ink.tintable(toy_color, mask, int(toy.TINT_GREY[1:3], 16) / 255)
         out[name + "_m"] = (np.repeat(mask[..., None], 3, -1), mask)
-    if pic.layer == "head":
+    if "robot_screen" in names:
         area = ink.painted_area(lambda m: m.startswith("screen_"))
         out["robot_screen"] = (np.repeat(area[..., None], 3, -1), area)
     line = ink.pencil((w, h), pic.line)
@@ -191,7 +200,8 @@ def make(name, pic, samples, threads):
     if not foot:
         up = middle[1] * math.sin(math.radians(pic.pitch)) + middle[2] * math.cos(math.radians(pic.pitch))
         foot = (w / 2 - middle[0] * pic.cell, h / 2 + up * pic.cell)
-    box = bounds(cover > 0.05)
+    boxes = {n: bounds((cover if n == name else out[n][1]) > SEEN) for n in names}       # without the shadow
+    box = boxes[name]
     if pic.frame:
         crop = (0, 0, w, h)
     else:           # give back the room the shadow did not need
@@ -199,12 +209,12 @@ def make(name, pic, samples, threads):
         seen = bounds(out[name][1] > 1.5 / 255)
         crop = (max(0, min(box[0] - m, seen[0] - 2)), max(0, min(box[1] - m, seen[1] - 2)),
                 min(w, max(box[2] + m, seen[2] + 2)), min(h, max(box[3] + m, seen[3] + 2)))
-    info = {"w": crop[2] - crop[0], "h": crop[3] - crop[1], "foot": [round(foot[0] - crop[0], 1), round(foot[1] - crop[1], 1)],
-            "box": [box[0] - crop[0], box[1] - crop[1], box[2] - box[0], box[3] - box[1]], "cell": pic.cell}
     for n, (color, alpha) in out.items():
         cut = slice(crop[1], crop[3]), slice(crop[0], crop[2])
         ink.save(OUT / (n + ".png"), color[cut], alpha[cut])
-    return {n: info for n in out}
+    foot = [round(foot[0] - crop[0], 1), round(foot[1] - crop[1], 1)]
+    return {n: {"w": crop[2] - crop[0], "h": crop[3] - crop[1], "foot": foot,
+                "box": [b[0] - crop[0], b[1] - crop[1], b[2] - b[0], b[3] - b[1]], "cell": pic.cell} for n, b in boxes.items()}
 
 
 def bounds(mask):
@@ -235,10 +245,18 @@ def read_index():
 
 def write_index(index):
     rows = ",\n".join("%s: %s" % (json.dumps(k), json.dumps(index[k])) for k in sorted(index))
-    INDEX.write_text("{\n%s\n}\n" % rows, "utf-8", newline="\n")
+    part = INDEX.with_name(INDEX.name + ".tmp")
+    part.write_text("{\n%s\n}\n" % rows, "utf-8", newline="\n")
+    for wait in (0.1, 0.3, 1, None):
+        try:
+            return os.replace(part, INDEX)
+        except PermissionError:     # Windows: another program is reading the old one
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
-def follow(process, index, lock, count):
+def follow(process, index, lock, count, tail):
     for line in process.stdout:
         if line.startswith(MARK):
             made = json.loads(line[len(MARK):])
@@ -247,8 +265,8 @@ def follow(process, index, lock, count):
                 write_index(index)
                 count[0] += 1
                 print("%3d/%d %s" % (count[0], count[1], ", ".join(made)), flush=True)
-        elif "Error" in line or "Traceback" in line:
-            print(line, end="", file=sys.stderr, flush=True)
+        else:
+            tail.append(line)
 
 
 def main():
@@ -264,10 +282,14 @@ def main():
         return work(o.only.split(","), o.samples, o.threads)
 
     wanted = o.only.split(",")
-    names = [n for n in [*drawn(), *pictures()] if any(fnmatch.fnmatch(n, w.strip()) for w in wanted)]
     index = read_index()
-    if o.new:
-        names = [n for n in names if n not in index or not (OUT / (n + ".png")).exists()]
+    names = []
+    for name, pic in [*((n, None) for n in drawn()), *pictures().items()]:
+        asked = [n for n in outputs(name, pic) if any(fnmatch.fnmatch(n, w.strip()) for w in wanted)]
+        if o.new:
+            asked = [n for n in asked if n not in index or not (OUT / (n + ".png")).exists()]
+        if asked:
+            names.append(name)
     if not names:
         sys.exit("nothing to make for " + o.only)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -277,13 +299,15 @@ def main():
     for i in range(jobs):
         cmd = [sys.executable, "-X", "utf8", str(HERE / "make.py"), "--worker", "--only", ",".join(names[i::jobs]), "--samples", str(o.samples), "--threads", str(threads)]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        t = threading.Thread(target=follow, args=(p, index, lock, count))
+        tail = deque(maxlen=25)
+        t = threading.Thread(target=follow, args=(p, index, lock, count, tail))
         t.start()
-        running.append((p, t))
-    for p, t in running:
+        running.append((p, t, tail))
+    for p, t, tail in running:
         t.join()
-        p.wait()
-    if any(p.returncode for p, _t in running):
+        if p.wait():
+            print("a worker ended with code %d. Its last lines:\n%s" % (p.returncode, "".join(tail)), file=sys.stderr, flush=True)
+    if any(p.returncode for p, _t, _tail in running):
         sys.exit("a worker stopped early; run again with --new to go on")
 
 

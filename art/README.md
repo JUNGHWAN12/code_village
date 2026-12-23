@@ -13,7 +13,7 @@ python -X utf8 art/make.py --only robot_090,tile_*  # 이름이나 무늬로 고
 python -X utf8 art/make.py --new                    # 아직 없는 것만. 멈춘 뒤 이어서 할 때
 ```
 
-`--samples 48`은 빛 계산의 정밀도, `--jobs 2`는 한꺼번에 찍는 장수예요. 그림을 바꾼 뒤에는 `godot --headless --path . --import`와 `tests/village/test_assets.gd`를 실행해요.
+`--samples 48`은 빛 계산의 정밀도, `--jobs 2`는 한꺼번에 찍는 장수예요. `robot_head_m`처럼 다른 그림에서 나오는 이름을 고르면 원래 그림부터 함께 다시 만들어요. 그림을 바꾼 뒤에는 `godot --headless --path . --import`와 `tests/village/test_assets.gd`를 실행해요.
 
 ## 파일
 

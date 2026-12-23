@@ -55,7 +55,7 @@ func test_pictures(t: SceneTree, index: Dictionary) -> void:
 		var info: Dictionary = index[name]
 		var image := _image(name)
 		var frame := Rect2(0, 0, info["w"], info["h"])
-		var box := Rect2(info["box"][0], info["box"][1], info["box"][2], info["box"][3])
+		var box := _box(index, name)
 		if Vector2(image.get_size()) != frame.size:
 			wrong.append(name + ": size")
 		# The right and bottom edge count too: a bust stands on the edge of its picture.
@@ -90,6 +90,23 @@ func _white(image: Image) -> Dictionary:
 	return {"share": float(count) / (image.get_width() * image.get_height()), "middle": sum / maxi(count, 1)}
 
 
+func _box(index: Dictionary, name: String) -> Rect2:
+	var box: Array = index[name]["box"]
+	return Rect2(box[0], box[1], box[2], box[3])
+
+
+## The part of a picture that can be seen, as make.py counts it: alpha over 5%.
+func _seen(image: Image) -> Rect2:
+	var low := Vector2(image.get_size())
+	var high := Vector2.ZERO
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).a > 0.05:
+				low = low.min(Vector2(x, y))
+				high = high.max(Vector2(x + 1, y + 1))
+	return Rect2(low, high - low)
+
+
 func test_masks(t: SceneTree, index: Dictionary) -> void:
 	var wrong: Array = []
 	var masks := _names().filter(func(name: String) -> bool: return name.ends_with("_m"))
@@ -102,6 +119,18 @@ func test_masks(t: SceneTree, index: Dictionary) -> void:
 			wrong.append("%s %.3f" % [name, share])
 	t._expect(masks.size() == 25, "assets: a mask for 24 bodies and the head -> %d" % masks.size())
 	t._expect(wrong.is_empty(), "assets: masks fit their pictures and are more than 5%% white (head 4%%) %s" % [wrong])
+	var off: Array = []
+	for name: String in masks + ["robot_screen"]:
+		var box := _box(index, name)
+		var seen := _seen(_image(name))
+		if absf(box.position.x - seen.position.x) > 1.0 or absf(box.position.y - seen.position.y) > 1.0 \
+				or absf(box.end.x - seen.end.x) > 1.0 or absf(box.end.y - seen.end.y) > 1.0:
+			off.append("%s %s, seen %s" % [name, box, seen])
+	t._expect(off.is_empty(), "assets: the box of a mask is its own %s" % [off.slice(0, 3)])
+	var head := _box(index, "robot_head")
+	var face := _box(index, "robot_screen")
+	t._expect(head.encloses(face) and face.size.x < head.size.x and face.size.y < head.size.y,
+			"assets: the screen is smaller than the head %s in %s" % [face, head])
 	var screen: Vector2 = _white(_image("robot_screen"))["middle"]
 	t._expect(absf(screen.x - index["robot_screen"]["foot"][0]) < 3.0 and screen.y < index["robot_screen"]["foot"][1],
 			"assets: the face screen is above the middle of the wheels %s" % screen)
