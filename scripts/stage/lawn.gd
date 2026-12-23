@@ -193,7 +193,9 @@ func _draw_flowers(count: int) -> void:
 			continue
 		var color := _tint([PETALS[_rng.randi_range(0, PETALS.size() - 1)]], 2.0)
 		for k in _rng.randi_range(1, 3):
-			_draw_flower(at + Vector2(_rng.randfn(0.0, 9.0), _rng.randfn(0.0, 6.0)), color)
+			var here := at + Vector2(_rng.randfn(0.0, 9.0), _rng.randfn(0.0, 6.0))
+			if _is_inside(here):
+				_draw_flower(here, color)
 
 
 ## Five dabs around a yellow one.
