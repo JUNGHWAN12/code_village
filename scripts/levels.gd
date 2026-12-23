@@ -1032,12 +1032,12 @@ const CHAPTERS: Array[Dictionary] = [
 	{"title": "수학", "topic": "abs · import math", "levels": [12, 13]},
 	{"title": "리스트", "topic": "[ ] · for ... in · [x for x in ...]", "levels": [14, 15, 32]},
 	{"title": "무작위", "topic": "import random · random.sample", "levels": [16, 17, 41]},
-	{"title": "객체와 클래스", "topic": "robots() · class · 상속", "levels": [18, 19, 20]},
 	{"title": "튜플", "topic": "(x, y) · 나눠 담기 · sorted(key=)", "levels": [21, 22, 33]},
 	{"title": "딕셔너리", "topic": "{키: 값}", "levels": [23, 24, 25, 26]},
 	{"title": "문자열 · 집합 · 예외", "topic": "s[::-1] · f\"\" · set · try", "levels": [27, 28, 29, 30, 31]},
 	{"title": "입력과 서식", "topic": "input() · int() · f\"{x:,}\"", "levels": [34, 35, 36]},
 	{"title": "내장 함수", "topic": "ord · chr · map · filter", "levels": [37, 38]},
+	{"title": "객체와 클래스", "topic": "robots() · class · 상속", "levels": [18, 19, 20]},
 	{"title": "모듈 탐험", "topic": "math.gcd · hypot · collections · statistics · itertools", "levels": [40, 42, 43, 44, 39, 45]},
 ]
 

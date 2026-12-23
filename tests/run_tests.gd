@@ -525,6 +525,9 @@ except Oops:
 	var sorted_listed := listed.duplicate()
 	sorted_listed.sort()
 	_expect(sorted_listed == range(Levels.ALL.size()), "chapters list every level exactly once")
+	# self and inheritance are the hardest ideas in the course, so the data chapters come before them.
+	var class_chapter := Levels.chapter_of(18)
+	_expect(Levels.CHAPTERS[class_chapter]["title"] == "객체와 클래스" and class_chapter + 1 == 14, "the class chapter is chapter 14 (now %d)" % (class_chapter + 1))
 	for i in Levels.ALL.size():
 		var level: Dictionary = Levels.ALL[i]
 		if level.has("seeds"):
