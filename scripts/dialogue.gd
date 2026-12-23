@@ -151,7 +151,7 @@ const LEVELS: Array[Dictionary] = [
 	{
 		"who": "granny",
 		"intro": ["과수원 길은 구불구불하단다.", "모퉁이에서는 방향을 바꿔야 해."],
-		"hints": ["로봇 발밑의 노란 화살표가 보는 방향이란다.", "오른쪽으로 꺾이는 곳에서는 [code]turn_right()[/code] 를 쓰렴."],
+		"hints": ["로봇 머리 위의 화살표가 보는 방향이란다.", "오른쪽으로 꺾이는 곳에서는 [code]turn_right()[/code] 를 쓰렴."],
 		"success": "길을 참 잘 찾는구나!",
 	},
 	{

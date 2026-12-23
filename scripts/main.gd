@@ -35,232 +35,6 @@ const ROBOT_COLORS: Array[Color] = [
 const COLOR_RUN_LINE := Color(1.0, 0.8, 0.3, 0.22)
 const COLOR_ERROR_LINE := Color(1.0, 0.3, 0.25, 0.32)
 
-## Palette tool groups: [label, snippet, tooltip, color, inline]
-const PALETTE: Dictionary = {
-	"move": [["move()", "move()", "앞으로 한 칸 가요", COLOR_CMD, false]],
-	"turn": [
-		["turn_left()", "turn_left()", "왼쪽으로 90도 돌아요", COLOR_CMD, false],
-		["turn_right()", "turn_right()", "오른쪽으로 90도 돌아요", COLOR_CMD, false],
-	],
-	"pick": [["pick()", "pick()", "발밑의 사과를 주워요", COLOR_CMD, false]],
-	"repeat": [["repeat N:", "repeat 3:\n    ", "아래에 들여쓴 줄들을 N번 반복해요", COLOR_FLOW, false]],
-	"while": [["while ...:", "while not at_goal():\n    ", "조건이 참인 동안 계속 반복해요", COLOR_FLOW, false]],
-	"if": [["if ...:", "if is_blocked():\n    ", "조건이 참일 때만 실행해요", COLOR_FLOW, false]],
-	"else": [["else:", "else:\n    ", "if 조건이 거짓일 때 실행해요 (if 와 같은 칸에 맞춰요)", COLOR_FLOW, false]],
-	"cond": [
-		["is_blocked()", "is_blocked()", "조건: 앞 칸이 막혀 있나요?", COLOR_COND, true],
-		["on_apple()", "on_apple()", "조건: 발밑에 사과가 있나요?", COLOR_COND, true],
-		["at_goal()", "at_goal()", "조건: 목표에 도착했나요?", COLOR_COND, true],
-		["not", "not ", "조건을 반대로 뒤집어요", COLOR_COND, true],
-	],
-	"var": [
-		["n = 0", "n = 0", "변수 n 을 만들고 0을 넣어요", COLOR_VAR, false],
-		["n += 1", "n += 1", "n 에 1을 더해요", COLOR_VAR, false],
-		["n", "n", "변수 n 의 값", COLOR_VAR, true],
-	],
-	"ops": [
-		["//", " // ", "나눗셈의 몫 (정수): 7 // 2 → 3", COLOR_VAR, true],
-		["%", " % ", "나눗셈의 나머지: 7 % 2 → 1", COLOR_VAR, true],
-	],
-	"print": [["print()", "print()", "값을 콘솔에 보여 줘요", COLOR_CMD, false]],
-	"for": [["for i in range(3):", "for i in range(3):\n    ", "i 가 0, 1, 2 로 바뀌며 반복해요", COLOR_FLOW, false]],
-	"def": [
-		["def walk(n):", "def walk(n):\n    ", "새 명령(함수)을 만들어요. n 은 넣어 줄 값이에요", COLOR_FLOW, false],
-		["return", "return ", "함수에서 값을 돌려줘요", COLOR_FLOW, false],
-	],
-	"pos": [
-		["get_x()", "get_x()", "로봇의 가로 위치 (왼쪽 끝이 0)", COLOR_COND, true],
-		["get_y()", "get_y()", "로봇의 세로 위치 (위쪽 끝이 0)", COLOR_COND, true],
-		["goal_x()", "goal_x()", "목표의 가로 위치", COLOR_COND, true],
-		["goal_y()", "goal_y()", "목표의 세로 위치", COLOR_COND, true],
-	],
-	"apples": [["apples_left()", "apples_left()", "보드에 남은 사과 수", COLOR_COND, true]],
-	"abs": [["abs()", "abs()", "절댓값: abs(-3) → 3", COLOR_VAR, true]],
-	"math": [
-		["import math", "import math", "math 모듈을 가져와요 (맨 위에 적어요)", COLOR_FLOW, false],
-		["math.sqrt()", "math.sqrt()", "제곱근: math.sqrt(16) → 4.0", COLOR_VAR, true],
-		["int()", "int()", "정수로 바꿔요: int(4.0) → 4", COLOR_VAR, true],
-	],
-	"not": [["not", "not ", "조건을 반대로 뒤집어요", COLOR_COND, true]],
-	"elif": [["elif ...:", "elif is_blocked():\n    ", "앞의 if 가 거짓일 때 다른 조건을 확인해요", COLOR_FLOW, false]],
-	"for_in": [["for x in 목록:", "for step in route():\n    ", "목록에서 하나씩 꺼내며 반복해요", COLOR_FLOW, false]],
-	"route": [
-		["route()", "route()", "목표까지 가는 방법 목록: F 앞으로, L 왼쪽, R 오른쪽", COLOR_COND, true],
-		["\"F\"", "\"F\"", "글자 F (따옴표로 감싸요)", COLOR_VAR, true],
-		["\"L\"", "\"L\"", "글자 L", COLOR_VAR, true],
-	],
-	"segments": [["segments()", "segments()", "곧게 가는 칸 수의 목록. 예: [3, 2, 1]", COLOR_COND, true]],
-	"list": [
-		["len()", "len()", "목록의 길이: len([3, 2, 1]) → 3", COLOR_VAR, true],
-		["s[i]", "s[i]", "목록 s 의 i 번째 값 (0번부터)", COLOR_VAR, true],
-		["[]", "[]", "빈 목록", COLOR_VAR, true],
-		[".append()", ".append()", "목록 끝에 값을 넣어요", COLOR_VAR, true],
-	],
-	"random": [
-		["import random", "import random", "random 모듈을 가져와요 (맨 위에 적어요)", COLOR_FLOW, false],
-		["random.randint(1, 3)", "random.randint(1, 3)", "1, 2, 3 중 하나를 무작위로", COLOR_VAR, true],
-		["random.choice()", "random.choice([\"L\", \"R\"])", "목록에서 하나를 무작위로 골라요", COLOR_VAR, true],
-	],
-	"robots": [
-		["robots()", "robots()", "로봇 객체 목록 (주황, 파랑, 초록, 보라 순서)", COLOR_COND, true],
-		["r.move()", "r.move()", "로봇 r 을 한 칸 움직여요", COLOR_CMD, false],
-		["r.pick()", "r.pick()", "로봇 r 이 사과를 주워요", COLOR_CMD, false],
-		["r.turn_left()", "r.turn_left()", "로봇 r 이 왼쪽으로 돌아요", COLOR_CMD, false],
-		["r.on_apple()", "r.on_apple()", "로봇 r 의 발밑에 사과가 있나요?", COLOR_COND, true],
-		["r.at_goal()", "r.at_goal()", "로봇 r 이 목표에 있나요?", COLOR_COND, true],
-		["r.is_blocked()", "r.is_blocked()", "로봇 r 의 앞이 막혔나요?", COLOR_COND, true],
-	],
-	"for_robots": [["for r in robots():", "for r in robots():\n    ", "로봇을 하나씩 r 에 담아 반복해요", COLOR_FLOW, false]],
-	"class": [
-		["class 이름:", "class Walker:\n    ", "새 객체의 설계도(class)를 만들어요", COLOR_FLOW, false],
-		["def __init__(self, robot):", "def __init__(self, robot):\n    ", "객체를 만들 때 처음 실행돼요", COLOR_FLOW, false],
-		["self.robot = robot", "self.robot = robot", "객체 안에 값을 저장해요", COLOR_VAR, false],
-		["def 메서드(self):", "def go(self):\n    ", "객체의 명령(메서드)을 만들어요", COLOR_FLOW, false],
-		["self.", "self.", "이 객체 자신", COLOR_VAR, true],
-		["super()", "super()", "물려받은 class 의 메서드를 불러요", COLOR_VAR, true],
-	],
-}
-## More palette groups (same format as PALETTE) for the tuple and dictionary chapters.
-const PALETTE_MORE: Dictionary = {
-	"tuple_pos": [
-		["x, y = get_pos()", "x, y = get_pos()", "지금 위치 튜플 (x, y) 를 두 변수에 나눠 담아요", COLOR_VAR, false],
-		["gx, gy = goal_pos()", "gx, gy = goal_pos()", "목표 위치 튜플을 두 변수에 나눠 담아요", COLOR_VAR, false],
-		["face(\"E\")", "face(\"E\")", "방향을 바꿔요: \"N\" 북, \"E\" 동, \"S\" 남, \"W\" 서", COLOR_CMD, false],
-	],
-	"treasure": [
-		["treasure_map()", "treasure_map()", "보물 위치 튜플의 목록", COLOR_COND, true],
-		["for tx, ty in 목록:", "for tx, ty in treasure_map():\n    ", "튜플을 두 변수에 나눠 꺼내며 반복해요", COLOR_FLOW, false],
-	],
-	"items": [
-		["item_here()", "item_here()", "발밑 물건 이름 (\"apple\", \"carrot\", \"corn\") 또는 None", COLOR_COND, true],
-		["is not None", " is not None", "None 이 아닌지 확인해요", COLOR_FLOW, true],
-	],
-	"dict": [
-		["{}", "{}", "빈 딕셔너리", COLOR_VAR, true],
-		["d[키]", "count[item]", "딕셔너리에서 키의 값", COLOR_VAR, true],
-		[".get(키, 0)", ".get(item, 0)", "키가 없으면 0 을 줘요", COLOR_VAR, true],
-		[".items()", ".items()", "(키, 값) 튜플의 목록", COLOR_VAR, true],
-	],
-	"order": [
-		["order()", "order()", "손님의 주문서 딕셔너리", COLOR_COND, true],
-		["drop(item)", "drop(item)", "목표에서 물건 하나를 배달해요", COLOR_CMD, false],
-	],
-	"market": [["market()", "market()", "가격표 딕셔너리", COLOR_COND, true]],
-	"report": [["report()", "report()", "알아낸 값을 보고해요", COLOR_CMD, false]],
-	"strings": [
-		["read_sign()", "read_sign()", "표지판에 적힌 글자", COLOR_COND, true],
-		["[::-1]", "[::-1]", "글자나 목록을 거꾸로 뒤집어요", COLOR_VAR, true],
-		[".lower()", ".lower()", "소문자로 바꿔요", COLOR_VAR, true],
-		["say()", "say()", "로봇이 말해요. 문 앞에서는 암호가 돼요", COLOR_CMD, false],
-	],
-	"fstring": [
-		["f\"...{n}...\"", "f\"{n}\"", "f-문자열: { } 안의 값이 글자 속에 들어가요", COLOR_VAR, true],
-		["customer()", "customer()", "손님 이름", COLOR_COND, true],
-		["say()", "say()", "로봇이 말해요", COLOR_CMD, false],
-	],
-	"set": [
-		["set()", "set()", "빈 집합 (같은 값은 한 번만 들어가요)", COLOR_VAR, true],
-		[".add()", ".add()", "집합에 값을 넣어요", COLOR_VAR, true],
-		["not in", " not in ", "들어 있지 않은지 확인해요", COLOR_FLOW, true],
-	],
-	"input": [
-		["input(\"질문\")", "input(\"\")", "마을 사람에게 묻고, 대답(글자)을 돌려받아요", COLOR_VAR, true],
-		["name = input(...)", "name = input(\"이름이 뭐예요? \")\n", "대답을 변수에 담아 둬요", COLOR_VAR, false],
-	],
-	"fstring_say": [
-		["say(f\"...\")", "say(f\"{name}\")", "f-문자열로 만든 말을 해요", COLOR_CMD, false],
-	],
-	"int_input": [
-		["int(input(...))", "int(input(\"\"))", "대답을 숫자로 바꿔요: \"3\" → 3", COLOR_VAR, true],
-	],
-	"drop": [["drop(\"apple\")", "drop()", "목표에서 하나 배달해요", COLOR_CMD, false]],
-	"format_spec": [
-		["{x:,}", "{total:,}", "f-문자열 안에서 세 자리마다 쉼표: 12500 → 12,500", COLOR_VAR, true],
-		["{x:>5}", "{x:>5}", "다섯 칸 오른쪽 정렬", COLOR_VAR, true],
-		["{x:.2f}", "{x:.2f}", "소수 둘째 자리까지", COLOR_VAR, true],
-	],
-	"ord_chr": [
-		["ord(\"a\")", "ord()", "글자의 번호: ord(\"a\") → 97", COLOR_VAR, true],
-		["chr(97)", "chr()", "번호의 글자: chr(97) → \"a\"", COLOR_VAR, true],
-		["% 26", " % 26", "26으로 나눈 나머지: 알파벳 끝에서 처음으로 돌아가요", COLOR_VAR, true],
-	],
-	"map_filter": [
-		["filter(함수, 목록)", "filter(lambda s: s.isdigit(), )", "함수가 True 인 값만 골라요", COLOR_VAR, true],
-		["map(함수, 목록)", "map(int, )", "값마다 함수를 적용해요: map(int, [\"1\"]) → [1]", COLOR_VAR, true],
-		["sum()", "sum()", "모두 더해요", COLOR_VAR, true],
-		[".isdigit()", ".isdigit()", "숫자로만 된 글자인지", COLOR_VAR, true],
-	],
-	"math_more": [
-		["math.hypot(a, b)", "math.hypot(, )", "가로 a, 세로 b 만큼 떨어진 곳까지 곧은 거리", COLOR_VAR, true],
-		["math.gcd(a, b)", "math.gcd(, )", "a 와 b 를 모두 나누어떨어지게 하는 가장 큰 수", COLOR_VAR, true],
-		["round(x, 2)", "round(, 2)", "소수 둘째 자리까지 반올림", COLOR_VAR, true],
-	],
-	"random_more": [
-		["random.sample(목록, k)", "random.sample(, )", "목록에서 겹치지 않게 k개를 무작위로 뽑아요", COLOR_VAR, true],
-		["random.shuffle(목록)", "random.shuffle()", "목록의 순서를 무작위로 섞어요", COLOR_CMD, false],
-	],
-	"counter": [
-		["from collections import Counter", "from collections import Counter\n", "Counter 를 가져와요", COLOR_FLOW, false],
-		["Counter(목록)", "Counter()", "값마다 개수를 세어 딕셔너리처럼 돌려줘요", COLOR_VAR, true],
-		[".most_common(1)", ".most_common(1)", "가장 많은 것: [(값, 개수)]", COLOR_VAR, true],
-	],
-	"deque": [
-		["from collections import deque", "from collections import deque\n", "deque 를 가져와요", COLOR_FLOW, false],
-		["deque()", "deque()", "양쪽 끝에 넣고 뺄 수 있는 줄", COLOR_VAR, true],
-		[".appendleft()", ".appendleft()", "맨 앞에 넣어요", COLOR_CMD, true],
-		[".popleft()", ".popleft()", "맨 앞을 꺼내요", COLOR_VAR, true],
-	],
-	"statistics": [
-		["import statistics", "import statistics\n", "statistics 모듈을 가져와요", COLOR_FLOW, false],
-		["statistics.mean()", "statistics.mean()", "평균", COLOR_VAR, true],
-		["statistics.median()", "statistics.median()", "가운데 값(중앙값)", COLOR_VAR, true],
-	],
-	"itertools": [
-		["from itertools import permutations", "from itertools import permutations\n", "permutations 를 가져와요", COLOR_FLOW, false],
-		["permutations(목록)", "permutations()", "가능한 모든 순서 (튜플들)", COLOR_VAR, true],
-		["min(..., key=함수)", "min(, key=)", "함수 값이 가장 작은 것", COLOR_VAR, true],
-	],
-	"house": [
-		["house_here()", "house_here()", "지금 서 있는 집의 이름표 (집이 아니면 None)", COLOR_COND, true],
-		["deliver()", "deliver()", "지금 서 있는 집에 배달해요", COLOR_CMD, false],
-	],
-	"houses": [
-		["houses()", "houses()", "이름표 → 집 위치 (x, y) 딕셔너리", COLOR_COND, true],
-		["deliver()", "deliver()", "지금 서 있는 집에 배달해요", COLOR_CMD, false],
-	],
-	"door_say": [["say(값)", "say()", "문 앞에서 말하면 암호가 돼요. 숫자도 말할 수 있어요", COLOR_CMD, false]],
-	"flags": [["flags()", "flags()", "깃발 위치 튜플의 목록", COLOR_COND, true]],
-	"comprehension": [
-		["[x for x in 목록]", "[x for x in ]", "목록의 값마다 계산해서 새 목록을 만들어요", COLOR_VAR, true],
-		["... if 조건]", " if ", "조건에 맞는 값만 골라요: [n for n in 목록 if n > 0]", COLOR_FLOW, true],
-	],
-	"mailboxes": [["mailboxes()", "mailboxes()", "우편함 번호 목록", COLOR_COND, true]],
-	"sort_key": [
-		["sorted(목록, key=...)", "sorted(, key=lambda p: )", "key 가 돌려준 값 순서대로 줄을 세워요", COLOR_VAR, true],
-		["lambda p: ...", "lambda p: ", "이름 없는 작은 함수: 값 p 를 받아 계산 결과를 돌려줘요", COLOR_FLOW, true],
-		["sx, sy = get_pos()", "sx, sy = get_pos()", "지금(출발) 위치를 기억해요", COLOR_VAR, false],
-	],
-	"try": [
-		["try / except", "try:
-    
-except NoItem:
-    pass", "오류가 나도 멈추지 않고 except 아래를 실행해요", COLOR_FLOW, false],
-		["except Blocked:", "except Blocked:
-    ", "부딪혔을 때의 오류를 잡아요", COLOR_FLOW, false],
-		["pass", "pass", "아무것도 하지 않아요", COLOR_FLOW, false],
-		["wait()", "wait()", "한 번 기다려요 (말이 한 칸 움직여요)", COLOR_CMD, false],
-	],
-}
-const TOOL_ORDER: PackedStringArray = [
-	"move", "turn", "pick", "repeat", "for", "for_in", "for_robots", "while", "if", "elif", "else",
-	"cond", "not", "var", "ops", "print", "def", "pos", "apples", "abs", "math", "route", "segments",
-	"list", "random", "robots", "class", "tuple_pos", "treasure", "items", "dict", "order", "market", "report",
-	"strings", "fstring", "set", "try", "comprehension", "mailboxes", "sort_key",
-	"input", "fstring_say", "int_input", "drop", "format_spec", "ord_chr", "map_filter",
-	"math_more", "random_more", "counter", "deque", "statistics", "itertools", "house", "houses", "door_say",
-	"flags",
-]
-
 var _level_index: int = 0
 var _map_index: int = 0  # 0 = the level's main map, 1+ = hidden variants (Levels.maps)
 var _level_loaded: bool = false
@@ -505,8 +279,8 @@ func _on_export_requested() -> void:
 	if folder == "":
 		folder = OS.get_user_data_dir()
 	var stamp := Time.get_datetime_string_from_system().replace("T", "_").replace(":", "")
-	var path := folder.path_join("code_village_%s.csv" % stamp)
-	var problem := ProgressExport.save(path, masks, codes)
+	var path := folder.path_join(ProgressExport.file_name("", stamp))
+	var problem := ProgressExport.save(path, masks, codes, "")
 	_menu.show_note("저장했어요: %s" % path if problem == "" else problem, problem == "")
 	_log("진행 내보내기: %s" % (path if problem == "" else problem), "#9fd4ff" if problem == "" else "#ffb35c")
 
@@ -563,33 +337,27 @@ func _on_unlock_all_toggled(on: bool) -> void:
 	_open_menu()
 
 
-func _build_palette(tools: Array, banned: Array) -> void:
+func _build_palette(level: Dictionary) -> void:
 	for child in _palette.get_children():
 		_palette.remove_child(child)
 		child.queue_free()
-	var entries: Array = []
-	for group in TOOL_ORDER:
-		if not group in tools:
-			continue
-		for entry in PALETTE.get(group, PALETTE_MORE.get(group, [])):
-			var hidden := false
-			for b in banned:
-				if String(entry[0]).contains(b + "("):
-					hidden = true
-			if not hidden and not entries.any(func(e: Array) -> bool: return e[0] == entry[0]):
-				entries.append(entry)
+	var colors := {
+		CommandCards.COMMAND: COLOR_CMD, CommandCards.CHECK: COLOR_COND,
+		CommandCards.FLOW: COLOR_FLOW, CommandCards.VALUE: COLOR_VAR,
+	}
+	var cards := CommandCards.for_level(level)
 	# Later levels show many blocks; shrink them so the code editor keeps its room.
-	var compact := entries.size() > 12
+	var compact := cards.size() > 12
 	_palette.add_theme_constant_override("v_separation", 3 if compact else 6)
 	_palette.add_theme_constant_override("h_separation", 4 if compact else 6)
-	for entry in entries:
+	for card in cards:
 		var btn := Button.new()
-		btn.text = entry[0]
-		btn.tooltip_text = entry[2]
+		btn.text = card["label"]
+		btn.tooltip_text = card["tip"]
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_color_override("font_color", entry[3])
+		btn.add_theme_color_override("font_color", colors[card["kind"]])
 		btn.add_theme_font_size_override("font_size", 13 if compact else 16)
-		btn.pressed.connect(_insert_snippet.bind(entry[1], entry[4]))
+		btn.pressed.connect(_insert_snippet.bind(card["snippet"], card["inline"]))
 		_palette.add_child(btn)
 
 
@@ -621,7 +389,7 @@ func _load_level(index: int) -> void:
 	_goal_text.text = goal
 	_select_current()
 	_update_nav()
-	_build_palette(level["tools"], level.get("banned", []))
+	_build_palette(level)
 
 	var code: String = _codes.get(index, _progress.get_value("code", str(index), level["starter"]))
 	_code.text = code
@@ -1308,13 +1076,12 @@ func _on_completion_requested() -> void:
 			options[kw] = [CodeEdit.KIND_PLAIN_TEXT, kw]
 		for n in CodeInterpreter.BUILTINS:
 			options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + "("]
-		for group in level["tools"]:
-			for entry in PALETTE.get(group, PALETTE_MORE.get(group, [])):
-				for m in _ident_re.search_all(String(entry[1])):
-					var n := m.get_string()
-					if (n in CodeInterpreter.COMMANDS or n in CodeInterpreter.CONDITIONS or n in CodeInterpreter.SENSORS) and not n in banned:
-						var takes_value: bool = CodeInterpreter.COMMAND_ARGS.has(n)
-						options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + ("(" if takes_value else "()")]
+		for card in CommandCards.for_level(level):
+			for m in _ident_re.search_all(String(card["snippet"])):
+				var n := m.get_string()
+				if (n in CodeInterpreter.COMMANDS or n in CodeInterpreter.CONDITIONS or n in CodeInterpreter.SENSORS) and not n in banned:
+					var takes_value: bool = CodeInterpreter.COMMAND_ARGS.has(n)
+					options[n + "()"] = [CodeEdit.KIND_FUNCTION, n + ("(" if takes_value else "()")]
 		var typing := ""
 		var w := _word_re.search(before)
 		if w:

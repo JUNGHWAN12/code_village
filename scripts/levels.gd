@@ -524,7 +524,7 @@ const ALL: Array[Dictionary] = [
 	# --- Chapter 11: dictionaries --------------------------------------------------
 	{
 		"title": "바구니 세기",
-		"goal": "길에 사과, 당근, 옥수수가 섞여 있어요. 모두 주우면서 종류별로 몇 개인지 [color=#e6b8e0]딕셔너리[/color]에 세고, 목표에서 report(count) 로 보고하세요. 예: {\"apple\": 2, \"corn\": 1}",
+		"goal": "길에 사과, 당근, 옥수수가 섞여 있어요. 모두 주우면서 종류별로 몇 개인지 [color=#e6b8e0]딕셔너리[/color]에 세고, 목표에서 report(count) 로 보고하세요. 예: {'apple': 2, 'corn': 1}",
 		"hint": "item = item_here() 는 \"apple\" 같은 이름이나 None 이에요. count[item] = count.get(item, 0) + 1 로 세요.",
 		"map": [
 			"############",
@@ -545,7 +545,7 @@ const ALL: Array[Dictionary] = [
 	},
 	{
 		"title": "주문 배달",
-		"goal": "손님의 주문서 order() 는 딕셔너리예요. 예: {\"apple\": 2, \"carrot\": 1}. 손님 집 앞(목표)까지 간 뒤, 주문서대로 drop(\"apple\") 로 하나씩 배달하세요. 주문은 매번 달라요.",
+		"goal": "손님의 주문서 order() 는 딕셔너리예요. 예: {'apple': 2, 'carrot': 1}. 손님 집 앞(목표)까지 간 뒤, 주문서대로 drop(\"apple\") 로 하나씩 배달하세요. 주문은 매번 달라요.",
 		"hint": "for item, n in order().items(): 로 이름과 개수를 함께 꺼내고, repeat n: 안에서 drop(item) 해요.",
 		"map": [
 			"##########",
@@ -596,7 +596,7 @@ const ALL: Array[Dictionary] = [
 	},
 	{
 		"title": "장보기 계산",
-		"goal": "market() 은 가격표 딕셔너리예요. 예: {\"apple\": 3, \"carrot\": 2, \"corn\": 5}. 길의 채소를 모두 담고 [color=#e6b8e0]가격표에서 값을 찾아[/color] 더한 총액을 report(total) 로 알려 주세요.",
+		"goal": "market() 은 가격표 딕셔너리예요. 예: {'apple': 3, 'carrot': 2, 'corn': 5}. 길의 채소를 모두 담고 [color=#e6b8e0]가격표에서 값을 찾아[/color] 더한 총액을 report(total) 로 알려 주세요.",
 		"hint": "prices = market() 로 받아 두고, 채소를 주울 때마다 total += prices[item].",
 		"map": [
 			"############",
@@ -1185,14 +1185,14 @@ static func star_marks(mask: int) -> String:
 
 
 ## Robot body colors the player earns with stars. "stars": total stars needed; -1 means every star
-## of every level. Skin 0 is the starting color (main.ROBOT_COLORS[0]). Only shown on levels with
+## of every level. Skin 0 is the starting color. Only shown on levels with
 ## one robot: with several, the colors are the robots' names (CodeInterpreter.ROBOT_NAMES).
 const SKINS: Array[Dictionary] = [
-	{"name": "주황", "color": Color(0.78, 0.5, 0.27), "stars": 0},
+	{"name": "청록", "color": Color("12b5ae"), "stars": 0},
 	{"name": "하늘", "color": Color(0.36, 0.68, 0.9), "stars": 15},
-	{"name": "풀빛", "color": Color(0.42, 0.74, 0.38), "stars": 30},
+	{"name": "솔잎", "color": Color("1e6b4f"), "stars": 30},
 	{"name": "분홍", "color": Color(0.92, 0.55, 0.68), "stars": 50},
-	{"name": "보라", "color": Color(0.62, 0.45, 0.82), "stars": 75},
+	{"name": "자두", "color": Color("8e3b6e"), "stars": 75},
 	{"name": "하양", "color": Color(0.9, 0.9, 0.86), "stars": 100},
 	{"name": "황금", "color": Color(0.98, 0.8, 0.25), "stars": -1},
 ]
@@ -1217,4 +1217,4 @@ static func star_text(goal: Dictionary) -> String:
 			return "명령 %d번 이하" % int(goal["max"]) if int(goal["max"]) >= 0 else "명령 수 줄이기"
 		"ops":
 			return "실행 %d번 이하" % int(goal["max"])
-	return "클리어"
+	return "부탁 해결"
