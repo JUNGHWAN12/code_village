@@ -18,7 +18,7 @@ static var _kept: Dictionary = {}
 
 
 static func texture(name: String) -> Texture2D:
-	return load(FOLDER + name + ".png")
+	return GameFiles.fetch(FOLDER + name + ".png")
 
 
 ## The same for a picture of the screen around the village, which draws it without a node that would hold it.
@@ -56,7 +56,7 @@ static func prepare(sprite: Sprite2D, name: String, part: Part) -> void:
 
 static func _all() -> Dictionary:
 	if _index.is_empty():
-		_index = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
+		_index = JSON.parse_string(GameFiles.text(INDEX))
 		for picture: Dictionary in _index.values():
 			var box: Array = picture["box"]
 			picture["foot"] = Vector2(picture["foot"][0], picture["foot"][1])

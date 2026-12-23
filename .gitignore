@@ -13,7 +13,6 @@
 
 # Per-machine settings and export output
 .claude/settings.local.json
-export_presets.cfg
 /build/
 /export/
 

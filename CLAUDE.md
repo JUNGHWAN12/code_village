@@ -21,6 +21,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   `villager_view.gd` are the figures, `sprites.gd` reads `assets/sprites.json`.
 - `scripts/chapter_menu.gd` and `ui/theme.tres` belong to the old look. The game does not use them; they stay until
   the chapter map replaces them (stage 3).
+- `scripts/game_files.gd` (`GameFiles`): load pictures, fonts and sounds with `GameFiles.fetch()`, not `load()`. A virus
+  scanner locks the exported exe, which holds them all, for half a second a few seconds after the start.
 - `scripts/grid_world.gd`: pure rules (no visuals), including value sensors (`get_x`, `apples_left`, ...).
 - `scripts/code_interpreter.gd`: tokenizer + recursive-descent parser + async tree-walking runner.
   Supports variables, + - * / // % **, lists, strings, def/return/global, for/while/repeat, break/continue,
@@ -133,6 +135,13 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   `--hint=N`, `--menu` (level list), `--complete=W` (completion list), `--wait=S`, `--locks`; see the end of `main.gd`.
   `--level` takes the number players see and opens every level. The window opens maximized, so the picture has the size
   of the screen. Any dev flag turns off saving.
+  `--sheet=3,6,24` (or `all`) saves pictures of every map and of the solved level to `build/sheet/`. `--level=24 --measure=10`
+  runs the solution for 10 s in full screen and prints `DEV fps avg=… worst=…ms open=…ms`; put `--disable-vsync` before
+  the `--` to see how much room there is.
+- Export: `godot --headless --path . --export-release "Windows review" build/CodeVillage-review1.exe` (one file, about
+  130 MB; needs the official export templates of exactly this Godot version). `export_presets.cfg` is in git: keep
+  paths of a PC and signing data out of it. The preset `Windows` is the same without the feature tag `review`, which
+  no code reads yet. Never commit the exe. What a teacher should look at is in `docs/review-1.md`.
 - `project.godot` was once overwritten with stale settings (no `run/main_scene`), most likely by a Godot editor
   that had been open since before the settings changed. Close the editor before editing `project.godot` by hand.
 

@@ -16,7 +16,7 @@ var _next: int = 0
 
 func _ready() -> void:
 	for n in NAMES:
-		var stream := load("res://audio/sfx/%s.wav" % n) as AudioStream
+		var stream := GameFiles.fetch("res://audio/sfx/%s.wav" % n) as AudioStream
 		if stream:
 			_streams[n] = stream
 	for i in POOL:

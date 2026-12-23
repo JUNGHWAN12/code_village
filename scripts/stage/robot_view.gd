@@ -372,6 +372,8 @@ static func _load_ahead() -> void:
 static func _picture(name: String) -> Texture2D:
 	if _pictures[name] == null:
 		_pictures[name] = ResourceLoader.load_threaded_get(Sprites.FOLDER + name + ".png")
+		if _pictures[name] == null:
+			_pictures[name] = Sprites.texture(name)
 	return _pictures[name]
 
 

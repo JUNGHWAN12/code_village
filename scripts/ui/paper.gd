@@ -69,7 +69,7 @@ static var _theme: Theme
 ## robot's screen), "code", "code_bold".
 static func font(role: String) -> Font:
 	if not _fonts.has(role):
-		var made: FontFile = load(FOLDER + ROLE_FILES[role])
+		var made: FontFile = GameFiles.fetch(FOLDER + ROLE_FILES[role])
 		if role == "title":
 			made = _without_blanks(made)
 		var others: Array[Font] = []
