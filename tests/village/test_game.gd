@@ -42,10 +42,12 @@ func run(t: SceneTree) -> void:
 	await test_reset_in_a_move(t)
 	await test_finish_quickly(t)
 	await test_finish_in_a_turn(t)
+	await test_step_in_a_fast_run(t)
 	await test_endless_loop(t)
 	await test_no_level_change_in_a_run(t)
 	await test_closed_in_a_run(t)
 	await test_leaves_the_tree_in_a_run(t)
+	await test_leaves_the_tree_in_two_pauses(t)
 	await test_smaller_window_in_a_run(t)
 	await test_not_saved(t)
 	await test_hints_and_tips(t)
@@ -381,6 +383,15 @@ func test_esc_in_the_code(t: SceneTree) -> void:
 	t._expect(_main.screen.request.tag_text() == "", "game: then the message")
 	_press(t, KEY_ESCAPE)
 	t._expect(_robot().cell == Vector2(2, 1) and edit.text == "move()\nmo", "game: and leaves the village alone")
+	# A click on a button takes the focus away; the list must not keep Esc for itself.
+	edit.grab_focus()
+	edit.request_code_completion(true)
+	t._expect(edit.get_code_completion_selected_index() >= 0, "game: the completion list is open again")
+	_main.screen._hint.grab_focus()
+	_main.screen._hint.pressed.emit()
+	t._expect(edit.get_code_completion_selected_index() < 0 and _main.screen.request.tag_text() != "", "game: the hint button closes it")
+	_press(t, KEY_ESCAPE)
+	t._expect(_main.screen.request.tag_text() == "", "game: then Esc closes the hint")
 	# The pause before the second run, on the map that fails.
 	for typing: bool in [true, false]:
 		await _start(t, "esc_replay_%s" % typing)
@@ -506,6 +517,26 @@ func test_finish_in_a_turn(t: SceneTree) -> void:
 	t._expect(not _main._running and _robot().direction == 3, "game: the second turn without movement")
 
 
+func test_step_in_a_fast_run(t: SceneTree) -> void:
+	await _start(t, "faststep")
+	await _open(t, STEP_3, "for i in range(900):\n    turn_left()\n")
+	_main.start_run(false, true)
+	await _frames(t, 2)
+	t._expect(_main._running and _main._run_commands >= 25, "game: a fast run is on")
+	var shown := true
+	var turned := {}
+	for i in 8:
+		var before: int = _main._run_commands
+		_main.screen.step_pressed.emit()
+		await t.create_timer(0.08).timeout
+		shown = shown and _main._run_commands - before <= 1 and _robot().direction == _main._world.dirs[0]
+		turned[_robot().direction] = true
+	t._expect(shown and turned.size() == 4, "game: a step in it goes one by one, and each is seen %s" % [turned.keys()])
+	_main.screen.fast_pressed.emit()
+	await _until_done(t)
+	t._expect(_main._run_commands == 900, "game: and the fast button ends it again")
+
+
 func test_endless_loop(t: SceneTree) -> void:
 	await _start(t, "endless")
 	await _open(t, STEP_3, "while True: pass")
@@ -563,6 +594,27 @@ func test_leaves_the_tree_in_a_run(t: SceneTree) -> void:
 		t._expect(not _main._running, "game: the run ends with the window (%s)" % how)
 		_main.free()
 		_main = null
+
+
+## The pause before the second run, and say() of a program that was started during it.
+func test_leaves_the_tree_in_two_pauses(t: SceneTree) -> void:
+	await _start(t, "pauses")
+	await _open(t, STEP_6, FIRST_MAP_ONLY)
+	var over := [false]
+	var first := func() -> void:
+		await _main.start_run(false, true)
+		over[0] = true
+	first.call()
+	while not (_main._replay_pending and not _main._running):
+		await t.process_frame
+	_main.screen.code.text = "say('a')\nsay('b')\n"
+	_main.screen.run_pressed.emit()
+	await _frames(t, 2)
+	t._expect(_main._running and not over[0], "game: two pauses at once")
+	t.root.remove_child(_main)
+	t._expect(not _main._running and over[0], "game: both end with the window")
+	_main.free()
+	_main = null
 
 
 func test_smaller_window_in_a_run(t: SceneTree) -> void:

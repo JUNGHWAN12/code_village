@@ -32,7 +32,6 @@ var _running: bool = false  # until the run is judged and celebrated
 var _interpreting: bool = false  # the program itself is running
 var _stop_requested: bool = false
 var _leaving: bool = false  # out of the tree, so nothing may wait or draw any more
-var _timer: SceneTreeTimer  # of the last _pause()
 var _step_mode: bool = false
 var _step_tokens: int = 0
 var _run_seed: int = 1  # random seed for the visible run; switches to a failing seed after a hidden check
@@ -105,8 +104,6 @@ func _notification(what: int) -> void:
 		_stop_requested = true
 		step_advanced.emit()
 		_next_frame.emit()
-		if _timer != null:
-			_timer.timeout.emit()
 
 
 # --- Levels ---------------------------------------------------------------
@@ -444,9 +441,9 @@ func _step_time() -> float:
 
 ## Ends early when the game closes, so that no run is left waiting.
 func _pause(seconds: float) -> void:
-	if not _leaving:
-		_timer = get_tree().create_timer(seconds)
-		await _timer.timeout
+	var over := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not _leaving and Time.get_ticks_msec() < over:
+		await _next_frame
 
 
 # --- What the program is doing ----------------------------------------------
@@ -706,6 +703,9 @@ func _on_step_pressed() -> void:
 		_replay_pending = false
 		start_run(true)
 	elif _interpreting:
+		if _fast:  # else the robot would be drawn only now and then
+			_fast = false
+			_sync_visuals()
 		_step_mode = true
 		_step_tokens += 1
 		screen.set_running(true, true)

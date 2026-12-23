@@ -140,6 +140,7 @@ func _set_up_edit() -> void:
 	edit.add_theme_color_override("completion_scroll_hovered_color", Paper.PENCIL)
 	edit.code_completion_requested.connect(_on_completion_requested)
 	edit.text_changed.connect(_on_text_changed)
+	edit.focus_exited.connect(edit.cancel_code_completion)  # it would stay open
 	edit.draw.connect(queue_redraw)  # the band moves with the text
 	edit.draw.connect(_marks.queue_redraw)
 
