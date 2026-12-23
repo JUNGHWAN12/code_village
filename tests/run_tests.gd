@@ -1,6 +1,8 @@
 extends SceneTree
 ## Headless checks for the interpreter and level data.
 ## Run: godot --headless --path . --script res://tests/run_tests.gd
+## Each tests/village/test_<name>.gd has `func run(t: SceneTree) -> void` (may await);
+## add `-- --only=<name>` to run just that one.
 
 ## WorldHost that also records print() output.
 class CaptureHost:
@@ -90,12 +92,38 @@ func _shortcut_fails(title: String, source: String, expect: String, only: Array 
 		_expect(failed, "%s map %d: a shortcut fails (%s) -> %s %s" % [title, i, expect, result.get("message", ""), w.failure()])
 
 
-func _run_all() -> void:
-	print("== Every script compiles ==")
-	for file in DirAccess.get_files_at("res://scripts"):
+## Every .gd file under `folder`, subfolders included, sorted.
+func _scripts(folder: String) -> PackedStringArray:
+	var found: PackedStringArray = []
+	for file in DirAccess.get_files_at(folder):
 		if file.ends_with(".gd"):
-			var scr := load("res://scripts/" + file) as GDScript
-			_expect(scr != null and scr.can_instantiate(), "%s compiles" % file)
+			found.append(folder.path_join(file))
+	for sub in DirAccess.get_directories_at(folder):
+		found.append_array(_scripts(folder.path_join(sub)))
+	found.sort()
+	return found
+
+
+func _run_village(path: String) -> void:
+	print("== %s ==" % path.get_file())
+	var scr := load(path) as GDScript
+	if scr == null or not scr.can_instantiate():
+		_expect(false, "%s loads" % path.get_file())
+		return
+	var test: RefCounted = scr.new()
+	await test.call("run", self)
+
+
+func _run_all() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			await _run_village("res://tests/village/test_%s.gd" % arg.trim_prefix("--only="))
+			return
+
+	print("== Every script compiles ==")
+	for path in _scripts("res://scripts"):
+		var scr := load(path) as GDScript
+		_expect(scr != null and scr.can_instantiate(), "%s compiles" % path.get_file())
 
 	print("== Level solutions ==")
 	for level in Levels.ALL:
@@ -593,6 +621,9 @@ except Oops:
 	bw.move(0)
 	_expect(bw.is_blocked(0), "a robot blocks another robot")
 	await _run_python_more()
+
+	for path in _scripts("res://tests/village"):
+		await _run_village(path)
 
 
 ## Python syntax, builtins and methods added for the "all of Python" chapters.

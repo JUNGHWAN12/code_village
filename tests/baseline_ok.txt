@@ -1,0 +1,1386 @@
+  ok   # inside a string is not a comment -> a#b 
+  ok   % formatting -> 3개 a 3.14   2.3|ab  |007 ff %|철수님 'a' +5 
+  ok   %d needs a number -> %d 에는 숫자를 넣어요 (지금: 'a').
+  ok   += changes the list itself -> [1, 2] 
+  ok   Blocked from a wall can be caught
+  ok   Exception catches all -> any 
+  ok   a naive order loses on the shortest-route map 0 -> { "kind": "route", "steps": 17, "best": 13 }
+  ok   a naive order loses on the shortest-route map 0 -> { "kind": "route", "steps": 17, "best": 13 }
+  ok   a naive order loses on the shortest-route map 1 -> { "kind": "route", "steps": 17, "best": 11 }
+  ok   a naive order loses on the shortest-route map 1 -> { "kind": "route", "steps": 17, "best": 11 }
+  ok   a naive order loses on the shortest-route map 2 -> { "kind": "route", "steps": 27, "best": 21 }
+  ok   a naive order loses on the shortest-route map 2 -> { "kind": "route", "steps": 33, "best": 21 }
+  ok   a robot blocks another robot
+  ok   an imported module name cannot be reused
+  ok   assert -> 잡음 틀림 
+  ok   assignment in a function is local -> 2 1 
+  ok   attributes set from outside -> 3 <class A> 
+  ok   augmented assignment -> 4 
+  ok   augmented bit operators -> 4 
+  ok   bare raise re-raises -> 안쪽|바깥 
+  ok   base must be a class -> class 이름 뒤 괄호 안에는 먼저 만든 다른 class 이름을 적어요.
+  ok   bit operators -> 6 -6 8 4 2 7 {1, 3} 
+  ok   bubble formats code and escapes [
+  ok   builtins -> 3 2 9 2 4 2.57 
+  ok   bump into wall reports line 1
+  ok   camera_rig.gd compiles
+  ok   catch with as -> 잡았다 0으로 나눌 수 없어요.|계속 
+  ok   chained and starred assignment -> [0, 1] True|1 [2, 3] ['a', 'b'] c|6 
+  ok   chapter_menu.gd compiles
+  ok   chapters list every level exactly once
+  ok   clips: a missing clip is empty (pose from code)
+  ok   code_interpreter.gd compiles
+  ok   collections.Counter -> Counter({'a': 3, 'n': 2, 'b': 1}) 3 0 [('a', 3)] [('a', 3), ('n', 2)]|4 1 8 ['a', 'a', 'a'] 4|Counter({1: 2, 2: 2, 3: 1}) Counter({'a': 1, 'b': 1}) {'x': 2, 'y': 1} Counter() 
+  ok   collections.defaultdict -> defaultdict(<class 'int'>, {'a': 2, 'b': 1}) 2 {'a': 2, 'b': 1}|[1, 2] 1 False 
+  ok   collections.deque -> deque([1, 2, 3]) 0 4 deque([1, 2, 3]) 3 1 3 True|deque([3, 1, 2])|deque([8, 9, 1, 2, 3]) [8, 9, 1, 2, 3]|deque([2, 3], maxlen=2) 
+  ok   command takes no values -> 'move()' 괄호 안에는 아무것도 넣지 않아요.
+  ok   comparisons and logic -> True True False 0 5 True 
+  ok   comprehension variable has its own scope -> [1, 4, 9] outer 
+  ok   conditional expression -> big [0, 1, -2, 3] 
+  ok   constructor arity -> '__init__' 메서드에는 self 말고 값 1개를 넣어야 해요 (지금 0개).
+  ok   count_code_lines counts physical lines
+  ok   count_code_lines ignores comments, not # in strings
+  ok   counting pattern -> {'x': 2, 'y': 1} 
+  ok   d on a string -> 형식 'd' 는 숫자에만 쓸 수 있어요 (지금: 'a').
+  ok   default values are made once -> [1, 2] 
+  ok   defaults, *args, **kwargs -> 안녕, 철수0[]|반가워, 영희2['mark']|hi, a0[]|0 6 9|{'a': 1, 'b': 2} 
+  ok   del a variable -> gone 
+  ok   del and equality -> {} [2, 3] True True 
+  ok   dialogue 1 has a known speaker, intro, hints and success
+  ok   dialogue 10 has a known speaker, intro, hints and success
+  ok   dialogue 11 has a known speaker, intro, hints and success
+  ok   dialogue 12 has a known speaker, intro, hints and success
+  ok   dialogue 13 has a known speaker, intro, hints and success
+  ok   dialogue 14 has a known speaker, intro, hints and success
+  ok   dialogue 15 has a known speaker, intro, hints and success
+  ok   dialogue 16 has a known speaker, intro, hints and success
+  ok   dialogue 17 has a known speaker, intro, hints and success
+  ok   dialogue 18 has a known speaker, intro, hints and success
+  ok   dialogue 19 has a known speaker, intro, hints and success
+  ok   dialogue 2 has a known speaker, intro, hints and success
+  ok   dialogue 20 has a known speaker, intro, hints and success
+  ok   dialogue 21 has a known speaker, intro, hints and success
+  ok   dialogue 22 has a known speaker, intro, hints and success
+  ok   dialogue 23 has a known speaker, intro, hints and success
+  ok   dialogue 24 has a known speaker, intro, hints and success
+  ok   dialogue 25 has a known speaker, intro, hints and success
+  ok   dialogue 26 has a known speaker, intro, hints and success
+  ok   dialogue 27 has a known speaker, intro, hints and success
+  ok   dialogue 28 has a known speaker, intro, hints and success
+  ok   dialogue 29 has a known speaker, intro, hints and success
+  ok   dialogue 3 has a known speaker, intro, hints and success
+  ok   dialogue 30 has a known speaker, intro, hints and success
+  ok   dialogue 31 has a known speaker, intro, hints and success
+  ok   dialogue 32 has a known speaker, intro, hints and success
+  ok   dialogue 33 has a known speaker, intro, hints and success
+  ok   dialogue 34 has a known speaker, intro, hints and success
+  ok   dialogue 35 has a known speaker, intro, hints and success
+  ok   dialogue 36 has a known speaker, intro, hints and success
+  ok   dialogue 37 has a known speaker, intro, hints and success
+  ok   dialogue 38 has a known speaker, intro, hints and success
+  ok   dialogue 39 has a known speaker, intro, hints and success
+  ok   dialogue 4 has a known speaker, intro, hints and success
+  ok   dialogue 40 has a known speaker, intro, hints and success
+  ok   dialogue 41 has a known speaker, intro, hints and success
+  ok   dialogue 42 has a known speaker, intro, hints and success
+  ok   dialogue 43 has a known speaker, intro, hints and success
+  ok   dialogue 44 has a known speaker, intro, hints and success
+  ok   dialogue 45 has a known speaker, intro, hints and success
+  ok   dialogue 46 has a known speaker, intro, hints and success
+  ok   dialogue 5 has a known speaker, intro, hints and success
+  ok   dialogue 6 has a known speaker, intro, hints and success
+  ok   dialogue 7 has a known speaker, intro, hints and success
+  ok   dialogue 8 has a known speaker, intro, hints and success
+  ok   dialogue 9 has a known speaker, intro, hints and success
+  ok   dialogue.gd compiles
+  ok   dict basics -> {'apple': 3, 'corn': 1, 'carrot': 4} 3 3 0 True 
+  ok   dict/set comprehension and sum(generator) -> {'a': 1, 'b': 2} {'a', 'b', 'c'} 10 
+  ok   division by zero -> 0으로 나눌 수 없어요.
+  ok   docstrings and triple-quoted strings -> 1 ['a', 'b'] 3 
+  ok   door opens with the password
+  ok   drop only at the goal
+  ok   endless loops cannot be caught -> 실행이 너무 길어요. 끝나지 않는 반복인지 확인해 보세요.
+  ok   enumerate -> 0 a|1 b 
+  ok   error for "" -> 코드가 비어 있어요. 명령을 적어 보세요. 예: move()
+  ok   error for "else:\n    move()" -> else 앞에는 if 가 있어야 해요.
+  ok   error for "is_blocked()" -> 'is_blocked()'는 조건이에요. if 나 while 뒤에 써야 해요.
+  ok   error for "jump()" -> 모르는 명령이에요: 'jump()'
+  ok   error for "move" -> 괄호를 붙여 주세요: move()
+  ok   error for "move()\n    move()" -> 들여쓰기가 맞지 않아요. 위 줄과 칸을 맞춰 보세요.
+  ok   error for "repeat 3:\nmove()" -> ':' 다음 줄은 한 칸 더 들여써야 해요 (스페이스 4칸).
+  ok   error for "repeat 3\n    move()" -> 'repeat' 줄 끝에 ':'를 붙여 주세요.
+  ok   error for "while maybe():\n    move()" -> 모르는 조건이에요: 'maybe()'
+  ok   export: a level row keeps stars, targets and quoted code -> "1","첫 걸음","첫 걸음","2","O","코드 4줄 이하","","명령 4번 이하","O","2","4","move()
+  ok   export: a row per level, a header and a total (48)
+  ok   export: formulas are shown, not run; quotes doubled
+  ok   export: header row -> "번호","챕터","레벨","별","클리어","둘째 별 조건","둘째 별","셋째 별 조건","셋째 별","코드 줄 수","목표 줄 수","코드"
+  ok   export: reports a path it cannot write
+  ok   export: starts with a BOM so Excel reads Korean
+  ok   export: the file starts with the UTF-8 BOM bytes
+  ok   export: total row
+  ok   export: writes the file
+  ok   extended slice needs the same size -> 자른 칸 수(2)와 넣을 값의 수(1)가 같아야 해요.
+  ok   f-string format specs ->   7|7  |  7  |007|**ab**|3.142|1,234,567|50%|0xff|101|-3|x=7|'ab'|1.23e+04|1.5|100000|1e+06|0.000123|1.23457e+08|3.0|  2.0|-0002.50|1,234.5 
+  ok   f-strings -> 마르타님, 사과 3개! 7 {} 0.67 
+  ok   face turns
+  ok   factorial range -> math.factorial() 은 20 까지만 계산할 수 있어요 (이 게임의 수 범위).
+  ok   fail style chief has apples
+  ok   fail style chief has error
+  ok   fail style chief has goal
+  ok   fail style chief has order
+  ok   fail style chief has other
+  ok   fail style chief has report
+  ok   fail style chief has rule
+  ok   fail style chief has speech
+  ok   fail style granny has apples
+  ok   fail style granny has error
+  ok   fail style granny has goal
+  ok   fail style granny has order
+  ok   fail style granny has other
+  ok   fail style granny has report
+  ok   fail style granny has rule
+  ok   fail style granny has speech
+  ok   fail style gruff has apples
+  ok   fail style gruff has error
+  ok   fail style gruff has goal
+  ok   fail style gruff has order
+  ok   fail style gruff has other
+  ok   fail style gruff has report
+  ok   fail style gruff has rule
+  ok   fail style gruff has speech
+  ok   fail style polite has apples
+  ok   fail style polite has error
+  ok   fail style polite has goal
+  ok   fail style polite has order
+  ok   fail style polite has other
+  ok   fail style polite has report
+  ok   fail style polite has rule
+  ok   fail style polite has speech
+  ok   failed assert -> AssertionError: assert 로 확인한 조건이 거짓이에요.
+  ok   fields are per object -> 20 11 20 11 False True 
+  ok   float printing -> 0.30000000000000004 0.3333333333333333 1.4142135623730951 1e-05 1e+16 1000000000000000.0 123456789.123 -0.5 2.0 1e+22 0.0001 3.14e-10 
+  ok   for / continue / break -> 20 
+  ok   for over a string -> a|b|c 
+  ok   for unpacks tuples -> 2|12 
+  ok   for with nested targets -> 1 3|2 7|[(1, 'a'), (2, 'b')] 13 
+  ok   for-range + tab indent + comment
+  ok   for/while else -> no even|2 
+  ok   format() -> 3.1    42  a | a 
+  ok   format() needs enough values -> {} 칸이 format() 에 넣은 값보다 많아요.
+  ok   from/as imports -> 4.0 3.14 2 1 a 2 
+  ok   full order is solved
+  ok   function called before def -> 'walk' 함수가 아직 만들어지지 않았어요. def 를 부르는 줄보다 위에 적어 주세요.
+  ok   function without return gives None -> None 
+  ok   functions in a dict, sum, is -> hi|6 True True 
+  ok   global -> 2 
+  ok   goal without apples is not solved
+  ok   grid_world.gd compiles
+  ok   half an order is not solved
+  ok   hard-coded moves fail a level 6 variant
+  ok   hard-coded moves solve level 6's visible map
+  ok   horse blocks the robot
+  ok   horse steps away, robot passes
+  ok   if not / elif
+  ok   import os explains why -> 'os' 는 컴퓨터의 파일과 폴더를 다루는 모듈이라 이 게임에서는 쓰지 않아요. (쓸 수 있는 모듈: math, random, collections, statistics, itertools, time, string)
+  ok   index out of range -> 범위를 벗어난 번호예요 (길이 1, 번호 3).
+  ok   infinite loop is stopped
+  ok   inheritance, override, super() -> 고양이: ...|바둑이: 멍멍 
+  ok   input() takes the prepared answers -> 이름? 철수|3|철수철수철수! 
+  ok   input() without prepared answers -> 더 받을 입력이 없어요. input() 을 준비된 대답보다 많이 불렀어요.
+  ok   integer math like Python -> 3 1 -4 2 1024 3.5 
+  ok   isinstance and type -> True False True True True <class 'str'> True True <class 'float'> 
+  ok   isinstance needs a type -> isinstance() 의 두 번째 값은 int, str 같은 자료형이나 class 예요 (지금: 2).
+  ok   items, keys, values -> a 1|b 2|['a', 'b'] [1, 2] ['a', 'b'] 
+  ok   iter and next -> 1 2 end|a|b 
+  ok   itertools -> [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]|[('a', 'b'), ('a', 'c'), ('b', 'a'), ('b', 'c'), ('c', 'a'), ('c', 'b')] [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]|[('a', 0), ('a', 1), ('b', 0), ('b', 1)] [(0, 0), (0, 1), (1, 0), (1, 1)] [1, 2, 3] [1, 3, 6, 10]|('x', 'y') (1, 2, 3) 
+  ok   key must be callable -> 부를 수 있는 함수가 아니에요: 3
+  ok   keyword arguments for def -> 6 20 
+  ok   keyword arguments to a class -> 0 5 
+  ok   len has no key= -> 'len()' 에는 'key=' 을 쓸 수 없어요.
+  ok   level 1 has a hint for its lines star
+  ok   level 1 has a hint for its steps star
+  ok   level 10 has a hint for its lines star
+  ok   level 10 has a hint for its steps star
+  ok   level 11 has a hint for its lines star
+  ok   level 11 has a hint for its steps star
+  ok   level 12 has a hint for its lines star
+  ok   level 12 has a hint for its steps star
+  ok   level 13 has a hint for its lines star
+  ok   level 13 has a hint for its steps star
+  ok   level 14 has a hint for its lines star
+  ok   level 14 has a hint for its steps star
+  ok   level 15 has a hint for its lines star
+  ok   level 15 has a hint for its steps star
+  ok   level 16 has a hint for its lines star
+  ok   level 16 has a hint for its steps star
+  ok   level 17 has a hint for its lines star
+  ok   level 17 has a hint for its lines star
+  ok   level 18 has a hint for its lines star
+  ok   level 18 has a hint for its lines star
+  ok   level 19 has a hint for its lines star
+  ok   level 19 has a hint for its steps star
+  ok   level 2 has a hint for its lines star
+  ok   level 2 has a hint for its steps star
+  ok   level 20 has a hint for its lines star
+  ok   level 20 has a hint for its steps star
+  ok   level 21 has a hint for its lines star
+  ok   level 21 has a hint for its steps star
+  ok   level 22 has a hint for its lines star
+  ok   level 22 has a hint for its steps star
+  ok   level 23 has a hint for its lines star
+  ok   level 23 has a hint for its steps star
+  ok   level 24 has a hint for its lines star
+  ok   level 24 has a hint for its ops star
+  ok   level 25 has a hint for its lines star
+  ok   level 25 has a hint for its steps star
+  ok   level 26 has a hint for its lines star
+  ok   level 26 has a hint for its steps star
+  ok   level 27 has a hint for its lines star
+  ok   level 27 has a hint for its ops star
+  ok   level 28 has a hint for its lines star
+  ok   level 28 has a hint for its steps star
+  ok   level 29 has a hint for its lines star
+  ok   level 29 has a hint for its steps star
+  ok   level 3 has a hint for its lines star
+  ok   level 3 has a hint for its steps star
+  ok   level 30 has a hint for its lines star
+  ok   level 30 has a hint for its steps star
+  ok   level 31 has a hint for its lines star
+  ok   level 31 has a hint for its steps star
+  ok   level 32 has a hint for its lines star
+  ok   level 32 has a hint for its steps star
+  ok   level 33 has a hint for its lines star
+  ok   level 33 has a hint for its steps star
+  ok   level 34 has a hint for its lines star
+  ok   level 34 has a hint for its steps star
+  ok   level 35 has a hint for its lines star
+  ok   level 35 has a hint for its steps star
+  ok   level 36 has a hint for its lines star
+  ok   level 36 has a hint for its steps star
+  ok   level 37 has a hint for its lines star
+  ok   level 37 has a hint for its ops star
+  ok   level 38 has a hint for its lines star
+  ok   level 38 has a hint for its steps star
+  ok   level 39 has a hint for its lines star
+  ok   level 39 has a hint for its steps star
+  ok   level 4 has a hint for its lines star
+  ok   level 4 has a hint for its steps star
+  ok   level 40 has a hint for its lines star
+  ok   level 40 has a hint for its steps star
+  ok   level 41 has a hint for its lines star
+  ok   level 41 has a hint for its ops star
+  ok   level 42 has a hint for its lines star
+  ok   level 42 has a hint for its steps star
+  ok   level 43 has a hint for its lines star
+  ok   level 43 has a hint for its ops star
+  ok   level 44 has a hint for its lines star
+  ok   level 44 has a hint for its steps star
+  ok   level 45 has a hint for its lines star
+  ok   level 45 has a hint for its steps star
+  ok   level 46 has a hint for its lines star
+  ok   level 46 has a hint for its steps star
+  ok   level 5 has a hint for its lines star
+  ok   level 5 has a hint for its steps star
+  ok   level 6 has a hint for its lines star
+  ok   level 6 has a hint for its steps star
+  ok   level 7 has a hint for its lines star
+  ok   level 7 has a hint for its steps star
+  ok   level 8 has a hint for its lines star
+  ok   level 8 has a hint for its steps star
+  ok   level 9 has a hint for its lines star
+  ok   level 9 has a hint for its steps star
+  ok   levels.gd compiles
+  ok   lines joined in brackets and after a backslash -> 6 ['a', 'b'] xy 
+  ok   list comprehension keeps outer x -> [0, 2, 4, 6] [0, 3, 6, 9] 9 
+  ok   list methods -> [9, 2, 3] 2|[3, 2, 9] 
+  ok   list, dict and set methods -> ['a', 'b'] [1, 2, 3, 4]|['a', 4]|1 0 {'a': 1, 'b': 2, 'c': 3, 'z': 0}|{} 4 {'q': 1}|{1, 2, 3, 4} {2} {2, 3} {1, 2, 4} True True True True True 
+  ok   list.sort(reverse), lambda call -> ['c', 'b', 'a'] 42 True 
+  ok   lists (same list object, like Python) -> [9, 1] 3 2 2 [9, 1] [0, 0, 0] 
+  ok   lists cannot be keys -> 목록 은(는) 딕셔너리의 키로 쓸 수 없어요. 글자, 숫자, 튜플을 키로 써요.
+  ok   local read before assignment -> 'n' 에 값을 넣기 전에 읽었어요. 함수 밖의 변수를 바꾸려면 함수 첫 줄에 global n 를 적어 주세요.
+  ok   main.gd compiles
+  ok   math -> 4.0 2 3 -1 3.14 
+  ok   math functions -> 6 2 12 120 3 10 20 24|0.0 1.0 1.0 180.0 3.141592653589793 1.0 3.0 3.0 3.0 1.0|5.0 5.0 2.0 -2 -3 3 True 2.718281828459045 6.283185307179586 True True 
+  ok   mean of nothing -> statistics.mean() 에 넣은 값이 없어요.
+  ok   missing attribute -> 'A' 객체에는 'missing' 가 없어요. __init__ 에서 self.missing = ... 로 먼저 만들어 주세요.
+  ok   missing key -> 딕셔너리에 'nope' 키가 없어요. 없을 수도 있는 키는 .get(키, 기본값) 으로 꺼내요.
+  ok   missing value with a default -> 'f' 함수에 'a' 값이 빠졌어요.
+  ok   mixed items load
+  ok   module names are free before import -> 4 abc 
+  ok   module used before import -> 'math' 를 쓰려면 먼저 맨 위에 import math 를 적어 주세요.
+  ok   more builtins -> True True [1, 2] [3, 8] [3] [2, 3]|['c', 'b', 'a'] (-4, 1) 1024 1 65 가 0b101 -0xff 0o10 255 3 False True 2.57 
+  ok   more string methods -> 4 9 -1 True True True True True True True False|Hello World  |   Hello World| Hello World Hello 007 -007 **ab** *abc** ab  |   ab hi AbC ['a', 'b', 'c'] 
+  ok   nested comprehensions -> [3, 4, 6, 8] [(1, 0), (2, 0), (2, 1)] {'a': 1} [5, 7, 9] [0, 2] 
+  ok   next() past the end -> 더 꺼낼 값이 없어요.
+  ok   number literals -> 31 15 5 1000 1000.0 0.25 
+  ok   one dialogue entry per level (46 / 46)
+  ok   parse error for "1 + 2" -> 계산만 하고 쓰지 않는 줄이에요. 변수에 담거나 print() 로 보여 주세요.
+  ok   parse error for "a, *b, *c = [1]" -> * 이 붙은 변수는 하나만 쓸 수 있어요.
+  ok   parse error for "break" -> break 는 반복문(while, for, repeat) 안에서만 쓸 수 있어요.
+  ok   parse error for "class A:\n    def go():\n        pass" -> 메서드의 첫 번째 값은 self 예요. 예: def go(self):
+  ok   parse error for "class A:\n    move()" -> class 안에는 메서드(def)와 '이름 = 값' 만 적을 수 있어요.
+  ok   parse error for "def f(a=1, b):\n    pass" -> 기본값이 있는 값(a=...) 뒤에는 기본값 없는 값을 둘 수 없어요.
+  ok   parse error for "def move():\n    pass" -> 'move' 는 이미 있는 이름이라 새 함수 이름으로 쓸 수 없어요.
+  ok   parse error for "except Blocked:\n    pass" -> except 앞에는 try: 가 있어야 해요.
+  ok   parse error for "f(a=1, 2)" -> 이름 붙은 값(key=...) 뒤에는 이름 없는 값을 쓸 수 없어요.
+  ok   parse error for "from math import nope" -> math 에는 'nope' 가 없어요. (있는 것: sqrt, floor, ceil, pow, pi, e, tau, inf, nan, gcd, lcm, factorial, isqrt, sin, cos, tan, asin, acos, atan, atan2, radians, degrees, log, log10, log2, exp, fabs, hypot, trunc, comb, perm, prod, dist, isclose)
+  ok   parse error for "from os import path" -> 'os' 는 컴퓨터의 파일과 폴더를 다루는 모듈이라 이 게임에서는 쓰지 않아요. (쓸 수 있는 모듈: math, random, collections, statistics, itertools, time, string)
+  ok   parse error for "get_x()" -> 'get_x()'는 값을 알려 주는 함수예요. 변수에 담거나 print() 로 보여 주세요.
+  ok   parse error for "if True:\n    move()\nelse if True:\n    move()" -> else if 대신 elif 를 써요.
+  ok   parse error for "if x = 3:\n    move()" -> 같은지 비교할 때는 '=' 대신 '==' 를 써요.
+  ok   parse error for "import os" -> 'os' 는 컴퓨터의 파일과 폴더를 다루는 모듈이라 이 게임에서는 쓰지 않아요. (쓸 수 있는 모듈: math, random, collections, statistics, itertools, time, string)
+  ok   parse error for "move = 3" -> 'move' 는 이미 있는 이름이라 변수 이름으로 쓸 수 없어요.
+  ok   parse error for "move() move()" -> 이해할 수 없는 줄이에요: move() move()
+  ok   parse error for "mvoe()" -> 모르는 명령이에요: 'mvoe()'  혹시 'move' 인가요?
+  ok   parse error for "print('hi)" -> 글자의 따옴표(')가 닫히지 않았어요.
+  ok   parse error for "raise Oops(1)" -> raise 뒤에는 오류 이름을 적어요. 예: raise ValueError("이유")  (쓸 수 있는 것: Exception, Blocked, NoItem, RobotError, KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, NameError, AssertionError, EOFError, StopIteration)
+  ok   parse error for "raise" -> 이름 없는 raise 는 except 안에서 잡은 오류를 다시 던질 때만 써요.
+  ok   parse error for "return 1" -> return 은 def 안에서만 쓸 수 있어요.
+  ok   parse error for "try:\n    move()" -> try: 다음에는 같은 칸에 except 이름: 이 있어야 해요. 예: except Blocked:
+  ok   parse error for "try:\n    move()\nexcept Oops:\n    pass" -> 모르는 예외 이름이에요: 'Oops'  (쓸 수 있는 것: Exception, Blocked, NoItem, RobotError, KeyError, IndexError, ValueError, TypeError, ZeroDivisionError, NameError, AssertionError, EOFError, StopIteration)
+  ok   parse error for "with x:\n    pass" -> 'with' 는 아직 이 게임에서 쓸 수 없어요.
+  ok   parse error for "x = (1 + 2" -> 괄호 ')' 가 닫히지 않았어요.
+  ok   parse error for "x = 1 if True" -> '값 if 조건 else 다른 값' 모양으로 적어요. else 가 빠졌어요.
+  ok   parse error for "x = 1\ndef f():\n    class B:\n        pass" -> class 는 맨 바깥(들여쓰지 않은 곳)에서만 만들 수 있어요.
+  ok   parse error for "x = 3 @ 2" -> 이해할 수 없는 글자가 있어요: '@'
+  ok   pick counts by kind
+  ok   pick on empty cell fails
+  ok   popleft on empty -> 빈 deque 에서는 popleft() 할 수 없어요.
+  ok   precedence -> 7 9 -4 5 
+  ok   print sep and end -> a-b!|1 2 3|1,2,3 
+  ok   print sep= -> 1-2-3 
+  ok   progress_export.gd compiles
+  ok   raise and catch -> 잡음: 너무 커요 
+  ok   random module -> [1, 2, 3, 4, 5] 3 5 True True 2 True|True 
+  ok   random repeats for the same seed -> 6 2 b
+  ok   random.randint stays in range -> True 
+  ok   raw strings and escapes -> a\nb 2 q's tab	end 
+  ok   read a global without global -> 1 
+  ok   reading-order picking fails nearest_first
+  ok   recursion and return -> 120 
+  ok   remove missing from set -> 집합 안에 1 이(가) 없어요.
+  ok   repeat needs an integer -> repeat 뒤에는 정수가 와야 해요 (지금: 3.5). 나눗셈은 // 를 쓰면 정수가 돼요.
+  ok   report checks counts
+  ok   required class is enforced
+  ok   required inheritance is enforced
+  ok   return a tuple -> 1 9 
+  ok   robot.gd compiles
+  ok   robots() list -> 1 주황 1 True 
+  ok   route() on level 1 -> ['F', 'F', 'F', 'F'] [4] 
+  ok   runaway recursion is stopped -> 함수가 너무 깊이 불렸어요. 자기 자신을 끝없이 부르고 있지 않은지 확인해 보세요.
+  ok   sample too large -> random.sample() 로 2개를 뽑을 수 없어요 (값은 1개).
+  ok   semicolons and one-line blocks -> lt|both|0|1|3 
+  ok   sets -> {1, 2, 5} 3 True {1, 2, 5, 3} {2} {1, 5} set() True 
+  ok   sfx.gd compiles
+  ok   skins: the first color is free
+  ok   skins: the last color needs every star
+  ok   skins: unknown index is locked
+  ok   skins: unlock at the star count
+  ok   skins: 보라 needs more stars than the one before, and no more than there are
+  ok   skins: 분홍 needs more stars than the one before, and no more than there are
+  ok   skins: 풀빛 needs more stars than the one before, and no more than there are
+  ok   skins: 하늘 needs more stars than the one before, and no more than there are
+  ok   skins: 하양 needs more stars than the one before, and no more than there are
+  ok   skins: 황금 needs more stars than the one before, and no more than there are
+  ok   slice assignment grows and shrinks -> [1, 9]|[1, 7, 8, 9]|['a', 7, 'b', 9] 
+  ok   slicing -> apple LP PA [0, 2, 4] [3, 2] [0, 1, 2, 3, 4] (2, 3) 
+  ok   sorted/min/max with key and reverse -> [(3, 1), (2, 2), (1, 5)] [3, 2, 1] (1, 5) a 
+  ok   speech must match the template
+  ok   speech_bubble.gd compiles
+  ok   star hint style chief has lines
+  ok   star hint style chief has ops
+  ok   star hint style chief has steps
+  ok   star hint style granny has lines
+  ok   star hint style granny has ops
+  ok   star hint style granny has steps
+  ok   star hint style gruff has lines
+  ok   star hint style gruff has ops
+  ok   star hint style gruff has steps
+  ok   star hint style polite has lines
+  ok   star hint style polite has ops
+  ok   star hint style polite has steps
+  ok   stars: a clear is always one star
+  ok   stars: all three
+  ok   stars: chapter menu tooltip -> 1. 첫 걸음
+  ok   stars: clear, lines, steps [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 8 }]
+  ok   stars: goal text
+  ok   stars: marks and count
+  ok   stars: run count decides the third star
+  ok   stars: run-count text
+  ok   stars: seeded level has two line stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "lines", "max": 5 }]
+  ok   stars: seeded level ignores commands
+  ok   stars: seeded level with star_steps
+  ok   stars: star_ops replaces the commands star [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "ops", "max": 60 }]
+  ok   stars: star_steps overrides the solution
+  ok   stars: star_steps per map
+  ok   stars: too many commands keeps the lines star
+  ok   stars: too many lines keeps the commands star
+  ok   stars: tooltip before the target is known
+  ok   stars: unknown commands target is not earned
+  ok   statistics -> 2 1.5 2.0 2 2.5 b 3.0 
+  ok   str.format -> a님 3개 yx    b|25.0% {} 'q' 
+  ok   string + number -> 글자와 숫자는 바로 더할 수 없어요. str() 로 숫자를 글자로 바꿔 보세요.
+  ok   string and time -> abcde XYZ 0123456789 52 True 
+  ok   string methods -> hello world HELLO WORLD ['Hello', 'World'] a-b Hell0 W0rld 3 True 
+  ok   strings and conversion -> 사과3 abab 5 43 2.0 2.0 
+  ok   super() without a base -> 'A' 는 물려받은 class 가 없어서 super() 를 쓸 수 없어요.
+  ok   swap with tuples -> 2 1 
+  ok   the class chapter is chapter 14 (now 14)
+  ok   too few % values -> 서식 칸(%s, %d 같은 것)이 넣은 값보다 많아요.
+  ok   too few values for a starred target -> 값 1개를 변수 3개에 나눠 담을 수 없어요: [1]
+  ok   too many values with a default -> 'f' 함수에는 값 1~2개를 넣어야 해요 (지금 3개).
+  ok   try inside a loop -> 0|bad|2 
+  ok   tuple basics -> (3, 4) 7 2 3 (5,) () (1, 2, 3) 
+  ok   tuple keys, 1 == 1.0, dict(), pop -> a one {'k': 9} one {(1, 2): 'a'} 
+  ok   tuple of names and finally -> k|f 
+  ok   tuples cannot change -> 튜플은 만든 뒤에 바꿀 수 없어요. 새 튜플을 만들어 주세요. 예: pos = (x, y)
+  ok   tuples compare item by item -> True True (1, 'z') [(1, 9), (2, 1)] 
+  ok   two robots each reach a goal
+  ok   type hints -> 6.0 
+  ok   uncaught raise shows its name -> KeyError: 없음
+  ok   unknown f-string spec -> 형식 'q' 을 이해할 수 없어요. 예: {값:>5}  {값:.2f}  {값:,}  {값:03d}
+  ok   unknown keyword -> 'f' 에는 'x' 라는 이름의 값이 없어요.
+  ok   unknown variable -> 아직 만들지 않은 변수예요: 'y'
+  ok   unmatched except lets the error through -> 0으로 나눌 수 없어요.
+  ok   unpack count mismatch -> 값 3개를 변수 2개에 나눠 담을 수 없어요: (1, 2, 3)
+  ok   unpacking into lists and tuples -> ['a', 'b', 1] (0, 1) ['k'] 
+  ok   villager anna stands about 1.75 m tall
+  ok   villager boris stands about 1.75 m tall
+  ok   villager granny stands about 1.75 m tall
+  ok   villager igor stands about 1.75 m tall
+  ok   villager ivan stands about 1.75 m tall
+  ok   villager mikhail stands about 1.75 m tall
+  ok   villager natasha stands about 1.75 m tall
+  ok   villager olga stands about 1.75 m tall
+  ok   villager petra stands about 1.75 m tall
+  ok   villager toma stands about 1.75 m tall
+  ok   villager vera stands about 1.75 m tall
+  ok   villager vlad stands about 1.75 m tall
+  ok   villager.gd compiles
+  ok   while True with break -> 3 
+  ok   world_host.gd compiles
+  ok   wrong number of values -> 'f' 함수에는 값 2개를 넣어야 해요 (지금 1개).
+  ok   zip, in, count -> [(1, 'a'), (2, 'b')] True 1 
+  ok   가까운 보물부터 bans at_goal()
+  ok   가까운 보물부터 bans get_x()
+  ok   가까운 보물부터 bans get_y()
+  ok   가까운 보물부터 bans goal_x()
+  ok   가까운 보물부터 bans goal_y()
+  ok   가까운 보물부터 bans is_blocked()
+  ok   가까운 보물부터 bans item_here()
+  ok   가까운 보물부터 bans on_apple()
+  ok   가까운 보물부터 bans route()
+  ok   가까운 보물부터 bans segments()
+  ok   가까운 보물부터 map 0 has a name plate per house
+  ok   가까운 보물부터 map 0 has one S and the right goals
+  ok   가까운 보물부터 map 0: every star has a target
+  ok   가까운 보물부터 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 20 }, { "kind": "steps", "max": 34 }]
+  ok   가까운 보물부터 map 1 has a name plate per house
+  ok   가까운 보물부터 map 1 has one S and the right goals
+  ok   가까운 보물부터 map 1: every star has a target
+  ok   가까운 보물부터 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 20 }, { "kind": "steps", "max": 39 }]
+  ok   가까운 보물부터 map 2 has a name plate per house
+  ok   가까운 보물부터 map 2 has one S and the right goals
+  ok   가까운 보물부터 map 2: every star has a target
+  ok   가까운 보물부터 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 20 }, { "kind": "steps", "max": 29 }]
+  ok   가까운 보물부터 reference needs 34 commands
+  ok   가까운 보물부터 solution 20 lines <= par 20
+  ok   가까운 보물부터 solved (apples 4/4) 
+  ok   가까운 보물부터 solves map 0 seed 1 
+  ok   가까운 보물부터 solves map 1 seed 1 
+  ok   가까운 보물부터 solves map 2 seed 1 
+  ok   가까운 보물부터 starter code parses
+  ok   가장 많은 채소 map 0 has a name plate per house
+  ok   가장 많은 채소 map 0 has one S and the right goals
+  ok   가장 많은 채소 map 0 seed 1: star_ops 95 fits the solution's 76
+  ok   가장 많은 채소 map 0: every star has a target
+  ok   가장 많은 채소 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 95 }]
+  ok   가장 많은 채소 map 1 has a name plate per house
+  ok   가장 많은 채소 map 1 has one S and the right goals
+  ok   가장 많은 채소 map 1 seed 1: star_ops 90 fits the solution's 70
+  ok   가장 많은 채소 map 1: every star has a target
+  ok   가장 많은 채소 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 90 }]
+  ok   가장 많은 채소 map 2 has a name plate per house
+  ok   가장 많은 채소 map 2 has one S and the right goals
+  ok   가장 많은 채소 map 2 seed 1: star_ops 95 fits the solution's 76
+  ok   가장 많은 채소 map 2: every star has a target
+  ok   가장 많은 채소 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 95 }]
+  ok   가장 많은 채소 reference needs 24 commands
+  ok   가장 많은 채소 solution 9 lines <= par 9
+  ok   가장 많은 채소 solved (apples 10/10) 
+  ok   가장 많은 채소 solves map 0 seed 1 
+  ok   가장 많은 채소 solves map 1 seed 1 
+  ok   가장 많은 채소 solves map 2 seed 1 
+  ok   가장 많은 채소 starter code parses
+  ok   가장 짧은 배달 map 0 has a name plate per house
+  ok   가장 짧은 배달 map 0 has one S and the right goals
+  ok   가장 짧은 배달 map 0: every star has a target
+  ok   가장 짧은 배달 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 24 }]
+  ok   가장 짧은 배달 map 1 has a name plate per house
+  ok   가장 짧은 배달 map 1 has one S and the right goals
+  ok   가장 짧은 배달 map 1: every star has a target
+  ok   가장 짧은 배달 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 22 }]
+  ok   가장 짧은 배달 map 2 has a name plate per house
+  ok   가장 짧은 배달 map 2 has one S and the right goals
+  ok   가장 짧은 배달 map 2: every star has a target
+  ok   가장 짧은 배달 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 35 }]
+  ok   가장 짧은 배달 reference needs 24 commands
+  ok   가장 짧은 배달 solution 16 lines <= par 16
+  ok   가장 짧은 배달 solved (apples 3/3) 
+  ok   가장 짧은 배달 solves map 0 seed 1 
+  ok   가장 짧은 배달 solves map 1 seed 1 
+  ok   가장 짧은 배달 solves map 2 seed 1 
+  ok   가장 짧은 배달 starter code parses
+  ok   걸음 세기 bans at_goal()
+  ok   걸음 세기 map 0 has a name plate per house
+  ok   걸음 세기 map 0 has one S and the right goals
+  ok   걸음 세기 map 0: every star has a target
+  ok   걸음 세기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 14 }]
+  ok   걸음 세기 map 1 has a name plate per house
+  ok   걸음 세기 map 1 has one S and the right goals
+  ok   걸음 세기 map 1: every star has a target
+  ok   걸음 세기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 10 }]
+  ok   걸음 세기 map 2 has a name plate per house
+  ok   걸음 세기 map 2 has one S and the right goals
+  ok   걸음 세기 map 2: every star has a target
+  ok   걸음 세기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 20 }]
+  ok   걸음 세기 reference needs 14 commands
+  ok   걸음 세기 solution 9 lines <= par 9
+  ok   걸음 세기 solved (apples 1/1) 
+  ok   걸음 세기 solves map 0 seed 1 
+  ok   걸음 세기 solves map 1 seed 1 
+  ok   걸음 세기 solves map 2 seed 1 
+  ok   걸음 세기 starter code parses
+  ok   계단 내려가기 map 0 has a name plate per house
+  ok   계단 내려가기 map 0 has one S and the right goals
+  ok   계단 내려가기 map 0: every star has a target
+  ok   계단 내려가기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 21 }]
+  ok   계단 내려가기 reference needs 21 commands
+  ok   계단 내려가기 solution 7 lines <= par 7
+  ok   계단 내려가기 solved (apples 4/4) 
+  ok   계단 내려가기 solves map 0 seed 1 
+  ok   계단 내려가기 starter code parses
+  ok   곧은 거리 map 0 has a name plate per house
+  ok   곧은 거리 map 0 has one S and the right goals
+  ok   곧은 거리 map 0: a shortcut fails (flag) ->  { "kind": "flag" }
+  ok   곧은 거리 map 0: every star has a target
+  ok   곧은 거리 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "steps", "max": 11 }]
+  ok   곧은 거리 map 1 has a name plate per house
+  ok   곧은 거리 map 1 has one S and the right goals
+  ok   곧은 거리 map 1: a shortcut fails (flag) ->  { "kind": "flag" }
+  ok   곧은 거리 map 1: every star has a target
+  ok   곧은 거리 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "steps", "max": 8 }]
+  ok   곧은 거리 map 2 has a name plate per house
+  ok   곧은 거리 map 2 has one S and the right goals
+  ok   곧은 거리 map 2: a shortcut fails (flag) ->  { "kind": "flag" }
+  ok   곧은 거리 map 2: every star has a target
+  ok   곧은 거리 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "steps", "max": 8 }]
+  ok   곧은 거리 reference needs 11 commands
+  ok   곧은 거리 solution 12 lines <= par 12
+  ok   곧은 거리 solved (apples 0/0) 
+  ok   곧은 거리 solves map 0 seed 1 
+  ok   곧은 거리 solves map 1 seed 1 
+  ok   곧은 거리 solves map 2 seed 1 
+  ok   곧은 거리 starter code parses
+  ok   광장의 사과 bans goal_x()
+  ok   광장의 사과 bans goal_y()
+  ok   광장의 사과 bans route()
+  ok   광장의 사과 bans segments()
+  ok   광장의 사과 map 0 has a name plate per house
+  ok   광장의 사과 map 0 has one S and the right goals
+  ok   광장의 사과 map 0: every star has a target
+  ok   광장의 사과 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 15 }, { "kind": "lines", "max": 12 }]
+  ok   광장의 사과 map 1 has a name plate per house
+  ok   광장의 사과 map 1 has one S and the right goals
+  ok   광장의 사과 map 1: every star has a target
+  ok   광장의 사과 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 15 }, { "kind": "lines", "max": 12 }]
+  ok   광장의 사과 solution 12 lines <= par 12
+  ok   광장의 사과 solved (apples 2/2) 
+  ok   광장의 사과 solves map 0 seed 1 
+  ok   광장의 사과 solves map 0 seed 2 
+  ok   광장의 사과 solves map 0 seed 3 
+  ok   광장의 사과 solves map 1 seed 1 
+  ok   광장의 사과 solves map 1 seed 2 
+  ok   광장의 사과 solves map 1 seed 3 
+  ok   광장의 사과 starter code parses
+  ok   나만의 명령 bans is_blocked()
+  ok   나만의 명령 map 0 has a name plate per house
+  ok   나만의 명령 map 0 has one S and the right goals
+  ok   나만의 명령 map 0: every star has a target
+  ok   나만의 명령 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "steps", "max": 18 }]
+  ok   나만의 명령 reference needs 18 commands
+  ok   나만의 명령 solution 12 lines <= par 12
+  ok   나만의 명령 solved (apples 0/0) 
+  ok   나만의 명령 solves map 0 seed 1 
+  ok   나만의 명령 starter code parses
+  ok   넓은 광장 bans goal_x()
+  ok   넓은 광장 bans goal_y()
+  ok   넓은 광장 bans route()
+  ok   넓은 광장 bans segments()
+  ok   넓은 광장 map 0 has a name plate per house
+  ok   넓은 광장 map 0 has one S and the right goals
+  ok   넓은 광장 map 0: every star has a target
+  ok   넓은 광장 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "lines", "max": 9 }]
+  ok   넓은 광장 map 1 has a name plate per house
+  ok   넓은 광장 map 1 has one S and the right goals
+  ok   넓은 광장 map 1: every star has a target
+  ok   넓은 광장 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "lines", "max": 9 }]
+  ok   넓은 광장 map 2 has a name plate per house
+  ok   넓은 광장 map 2 has one S and the right goals
+  ok   넓은 광장 map 2: every star has a target
+  ok   넓은 광장 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 12 }, { "kind": "lines", "max": 9 }]
+  ok   넓은 광장 solution 9 lines <= par 9
+  ok   넓은 광장 solved (apples 0/0) 
+  ok   넓은 광장 solves map 0 seed 1 
+  ok   넓은 광장 solves map 0 seed 2 
+  ok   넓은 광장 solves map 0 seed 3 
+  ok   넓은 광장 solves map 0 seed 4 
+  ok   넓은 광장 solves map 1 seed 1 
+  ok   넓은 광장 solves map 1 seed 2 
+  ok   넓은 광장 solves map 1 seed 3 
+  ok   넓은 광장 solves map 1 seed 4 
+  ok   넓은 광장 solves map 2 seed 1 
+  ok   넓은 광장 solves map 2 seed 2 
+  ok   넓은 광장 solves map 2 seed 3 
+  ok   넓은 광장 solves map 2 seed 4 
+  ok   넓은 광장 starter code parses
+  ok   당번 뽑기 map 0 has a name plate per house
+  ok   당번 뽑기 map 0 has one S and the right goals
+  ok   당번 뽑기 map 0 seed 1: the solution meets star_steps 14 -> 14
+  ok   당번 뽑기 map 0 seed 2: the solution meets star_steps 14 -> 14
+  ok   당번 뽑기 map 0 seed 3: the solution meets star_steps 14 -> 14
+  ok   당번 뽑기 map 0: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "서로 다른 집 2곳에 배달해야 해요. 배달한 집: [영희, 민지, 수아, 철수, 준호]" }
+  ok   당번 뽑기 map 0: a shortcut fails (이미 배달) -> 영희 집에는 이미 배달했어요. { "kind": "goal" }
+  ok   당번 뽑기 map 0: every star has a target
+  ok   당번 뽑기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 14 }]
+  ok   당번 뽑기 map 1 has a name plate per house
+  ok   당번 뽑기 map 1 has one S and the right goals
+  ok   당번 뽑기 map 1 seed 1: the solution meets star_steps 17 -> 17
+  ok   당번 뽑기 map 1 seed 2: the solution meets star_steps 17 -> 17
+  ok   당번 뽑기 map 1 seed 3: the solution meets star_steps 17 -> 17
+  ok   당번 뽑기 map 1: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "서로 다른 집 3곳에 배달해야 해요. 배달한 집: [마루, 가온, 바다, 나래, 라온, 다솜]" }
+  ok   당번 뽑기 map 1: a shortcut fails (이미 배달) -> 마루 집에는 이미 배달했어요. { "kind": "goal" }
+  ok   당번 뽑기 map 1: every star has a target
+  ok   당번 뽑기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 17 }]
+  ok   당번 뽑기 map 2 has a name plate per house
+  ok   당번 뽑기 map 2 has one S and the right goals
+  ok   당번 뽑기 map 2 seed 1: the solution meets star_steps 12 -> 12
+  ok   당번 뽑기 map 2 seed 2: the solution meets star_steps 12 -> 12
+  ok   당번 뽑기 map 2 seed 3: the solution meets star_steps 12 -> 12
+  ok   당번 뽑기 map 2: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "서로 다른 집 2곳에 배달해야 해요. 배달한 집: [해, 구름, 별, 달]" }
+  ok   당번 뽑기 map 2: a shortcut fails (이미 배달) -> 해 집에는 이미 배달했어요. { "kind": "goal" }
+  ok   당번 뽑기 map 2: every star has a target
+  ok   당번 뽑기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 12 }]
+  ok   당번 뽑기 solution 7 lines <= par 7
+  ok   당번 뽑기 solved (apples 0/0) 
+  ok   당번 뽑기 solves map 0 seed 1 
+  ok   당번 뽑기 solves map 0 seed 2 
+  ok   당번 뽑기 solves map 0 seed 3 
+  ok   당번 뽑기 solves map 1 seed 1 
+  ok   당번 뽑기 solves map 1 seed 2 
+  ok   당번 뽑기 solves map 1 seed 3 
+  ok   당번 뽑기 solves map 2 seed 1 
+  ok   당번 뽑기 solves map 2 seed 2 
+  ok   당번 뽑기 solves map 2 seed 3 
+  ok   당번 뽑기 starter code parses
+  ok   똑같이 나눠 담기 map 0 has a name plate per house
+  ok   똑같이 나눠 담기 map 0 has one S and the right goals
+  ok   똑같이 나눠 담기 map 0 seed 1: star_ops 130 fits the solution's 103
+  ok   똑같이 나눠 담기 map 0: every star has a target
+  ok   똑같이 나눠 담기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 13 }, { "kind": "ops", "max": 130 }]
+  ok   똑같이 나눠 담기 map 1 has a name plate per house
+  ok   똑같이 나눠 담기 map 1 has one S and the right goals
+  ok   똑같이 나눠 담기 map 1 seed 1: star_ops 175 fits the solution's 140
+  ok   똑같이 나눠 담기 map 1: every star has a target
+  ok   똑같이 나눠 담기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 13 }, { "kind": "ops", "max": 175 }]
+  ok   똑같이 나눠 담기 map 2 has a name plate per house
+  ok   똑같이 나눠 담기 map 2 has one S and the right goals
+  ok   똑같이 나눠 담기 map 2 seed 1: star_ops 230 fits the solution's 181
+  ok   똑같이 나눠 담기 map 2: every star has a target
+  ok   똑같이 나눠 담기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 13 }, { "kind": "ops", "max": 230 }]
+  ok   똑같이 나눠 담기 reference needs 25 commands
+  ok   똑같이 나눠 담기 solution 13 lines <= par 13
+  ok   똑같이 나눠 담기 solved (apples 10/10) 
+  ok   똑같이 나눠 담기 solves map 0 seed 1 
+  ok   똑같이 나눠 담기 solves map 1 seed 1 
+  ok   똑같이 나눠 담기 solves map 2 seed 1 
+  ok   똑같이 나눠 담기 starter code parses
+  ok   로봇 여러 대 map 0 has a name plate per house
+  ok   로봇 여러 대 map 0 has one S and the right goals
+  ok   로봇 여러 대 map 0: every star has a target
+  ok   로봇 여러 대 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 15 }]
+  ok   로봇 여러 대 map 1 has a name plate per house
+  ok   로봇 여러 대 map 1 has one S and the right goals
+  ok   로봇 여러 대 map 1: every star has a target
+  ok   로봇 여러 대 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 22 }]
+  ok   로봇 여러 대 map 2 has a name plate per house
+  ok   로봇 여러 대 map 2 has one S and the right goals
+  ok   로봇 여러 대 map 2: every star has a target
+  ok   로봇 여러 대 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 11 }]
+  ok   로봇 여러 대 reference needs 15 commands
+  ok   로봇 여러 대 solution 5 lines <= par 5
+  ok   로봇 여러 대 solved (apples 3/3) 
+  ok   로봇 여러 대 solves map 0 seed 1 
+  ok   로봇 여러 대 solves map 1 seed 1 
+  ok   로봇 여러 대 solves map 2 seed 1 
+  ok   로봇 여러 대 starter code parses
+  ok   마을 한 바퀴 map 0 has a name plate per house
+  ok   마을 한 바퀴 map 0 has one S and the right goals
+  ok   마을 한 바퀴 map 0: every star has a target
+  ok   마을 한 바퀴 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 21 }]
+  ok   마을 한 바퀴 map 1 has a name plate per house
+  ok   마을 한 바퀴 map 1 has one S and the right goals
+  ok   마을 한 바퀴 map 1: every star has a target
+  ok   마을 한 바퀴 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 16 }]
+  ok   마을 한 바퀴 map 2 has a name plate per house
+  ok   마을 한 바퀴 map 2 has one S and the right goals
+  ok   마을 한 바퀴 map 2: every star has a target
+  ok   마을 한 바퀴 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 19 }]
+  ok   마을 한 바퀴 reference needs 21 commands
+  ok   마을 한 바퀴 solution 7 lines <= par 7
+  ok   마을 한 바퀴 solved (apples 5/5) 
+  ok   마을 한 바퀴 solves map 0 seed 1 
+  ok   마을 한 바퀴 solves map 1 seed 1 
+  ok   마을 한 바퀴 solves map 2 seed 1 
+  ok   마을 한 바퀴 starter code parses
+  ok   말이 지나가는 길 bans is_blocked()
+  ok   말이 지나가는 길 map 0 has a name plate per house
+  ok   말이 지나가는 길 map 0 has one S and the right goals
+  ok   말이 지나가는 길 map 0: every star has a target
+  ok   말이 지나가는 길 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 9 }]
+  ok   말이 지나가는 길 map 1 has a name plate per house
+  ok   말이 지나가는 길 map 1 has one S and the right goals
+  ok   말이 지나가는 길 map 1: every star has a target
+  ok   말이 지나가는 길 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 9 }]
+  ok   말이 지나가는 길 map 2 has a name plate per house
+  ok   말이 지나가는 길 map 2 has one S and the right goals
+  ok   말이 지나가는 길 map 2: every star has a target
+  ok   말이 지나가는 길 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 9 }]
+  ok   말이 지나가는 길 reference needs 9 commands
+  ok   말이 지나가는 길 solution 5 lines <= par 5
+  ok   말이 지나가는 길 solved (apples 0/0) 
+  ok   말이 지나가는 길 solves map 0 seed 1 
+  ok   말이 지나가는 길 solves map 1 seed 1 
+  ok   말이 지나가는 길 solves map 2 seed 1 
+  ok   말이 지나가는 길 starter code parses
+  ok   명령표 bans at_goal()
+  ok   명령표 bans is_blocked()
+  ok   명령표 map 0 has a name plate per house
+  ok   명령표 map 0 has one S and the right goals
+  ok   명령표 map 0: every star has a target
+  ok   명령표 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 3 }, { "kind": "steps", "max": 18 }]
+  ok   명령표 map 1 has a name plate per house
+  ok   명령표 map 1 has one S and the right goals
+  ok   명령표 map 1: every star has a target
+  ok   명령표 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 3 }, { "kind": "steps", "max": 10 }]
+  ok   명령표 map 2 has a name plate per house
+  ok   명령표 map 2 has one S and the right goals
+  ok   명령표 map 2: every star has a target
+  ok   명령표 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 3 }, { "kind": "steps", "max": 14 }]
+  ok   명령표 reference needs 18 commands
+  ok   명령표 solution 3 lines <= par 3
+  ok   명령표 solved (apples 0/0) 
+  ok   명령표 solves map 0 seed 1 
+  ok   명령표 solves map 1 seed 1 
+  ok   명령표 solves map 2 seed 1 
+  ok   명령표 starter code parses
+  ok   몇 개 드릴까요? map 0 has a name plate per house
+  ok   몇 개 드릴까요? map 0 has one S and the right goals
+  ok   몇 개 드릴까요? map 0: every star has a target
+  ok   몇 개 드릴까요? map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 19 }]
+  ok   몇 개 드릴까요? map 1 has a name plate per house
+  ok   몇 개 드릴까요? map 1 has one S and the right goals
+  ok   몇 개 드릴까요? map 1: every star has a target
+  ok   몇 개 드릴까요? map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 19 }]
+  ok   몇 개 드릴까요? map 2 has a name plate per house
+  ok   몇 개 드릴까요? map 2 has one S and the right goals
+  ok   몇 개 드릴까요? map 2: every star has a target
+  ok   몇 개 드릴까요? map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 20 }]
+  ok   몇 개 드릴까요? reference needs 19 commands
+  ok   몇 개 드릴까요? solution 9 lines <= par 9
+  ok   몇 개 드릴까요? solved (apples 0/0) 
+  ok   몇 개 드릴까요? solves map 0 seed 1 
+  ok   몇 개 드릴까요? solves map 1 seed 1 
+  ok   몇 개 드릴까요? solves map 2 seed 1 
+  ok   몇 개 드릴까요? starter code parses
+  ok   모퉁이 돌기 map 0 has a name plate per house
+  ok   모퉁이 돌기 map 0 has one S and the right goals
+  ok   모퉁이 돌기 map 0: every star has a target
+  ok   모퉁이 돌기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "steps", "max": 10 }]
+  ok   모퉁이 돌기 reference needs 10 commands
+  ok   모퉁이 돌기 solution 10 lines <= par 10
+  ok   모퉁이 돌기 solved (apples 0/0) 
+  ok   모퉁이 돌기 solves map 0 seed 1 
+  ok   모퉁이 돌기 starter code parses
+  ok   물려받기 map 0 has a name plate per house
+  ok   물려받기 map 0 has one S and the right goals
+  ok   물려받기 map 0: every star has a target
+  ok   물려받기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 15 }, { "kind": "steps", "max": 15 }]
+  ok   물려받기 map 1 has a name plate per house
+  ok   물려받기 map 1 has one S and the right goals
+  ok   물려받기 map 1: every star has a target
+  ok   물려받기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 15 }, { "kind": "steps", "max": 19 }]
+  ok   물려받기 reference needs 15 commands
+  ok   물려받기 solution 15 lines <= par 15
+  ok   물려받기 solved (apples 3/3) 
+  ok   물려받기 solves map 0 seed 1 
+  ok   물려받기 solves map 1 seed 1 
+  ok   물려받기 starter code parses
+  ok   바구니 세기 map 0 has a name plate per house
+  ok   바구니 세기 map 0 has one S and the right goals
+  ok   바구니 세기 map 0 seed 1: star_ops 65 fits the solution's 51
+  ok   바구니 세기 map 0: every star has a target
+  ok   바구니 세기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "ops", "max": 65 }]
+  ok   바구니 세기 map 1 has a name plate per house
+  ok   바구니 세기 map 1 has one S and the right goals
+  ok   바구니 세기 map 1 seed 1: star_ops 65 fits the solution's 51
+  ok   바구니 세기 map 1: every star has a target
+  ok   바구니 세기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "ops", "max": 65 }]
+  ok   바구니 세기 map 2 has a name plate per house
+  ok   바구니 세기 map 2 has one S and the right goals
+  ok   바구니 세기 map 2 seed 1: star_ops 50 fits the solution's 39
+  ok   바구니 세기 map 2: every star has a target
+  ok   바구니 세기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "ops", "max": 50 }]
+  ok   바구니 세기 reference needs 16 commands
+  ok   바구니 세기 solution 8 lines <= par 8
+  ok   바구니 세기 solved (apples 6/6) 
+  ok   바구니 세기 solves map 0 seed 1 
+  ok   바구니 세기 solves map 1 seed 1 
+  ok   바구니 세기 solves map 2 seed 1 
+  ok   바구니 세기 starter code parses
+  ok   반복의 힘 map 0 has a name plate per house
+  ok   반복의 힘 map 0 has one S and the right goals
+  ok   반복의 힘 map 0: every star has a target
+  ok   반복의 힘 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 15 }]
+  ok   반복의 힘 reference needs 15 commands
+  ok   반복의 힘 solution 4 lines <= par 4
+  ok   반복의 힘 solved (apples 7/7) 
+  ok   반복의 힘 solves map 0 seed 1 
+  ok   반복의 힘 starter code parses
+  ok   배달 인사 map 0 has a name plate per house
+  ok   배달 인사 map 0 has one S and the right goals
+  ok   배달 인사 map 0: every star has a target
+  ok   배달 인사 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 11 }]
+  ok   배달 인사 map 1 has a name plate per house
+  ok   배달 인사 map 1 has one S and the right goals
+  ok   배달 인사 map 1: every star has a target
+  ok   배달 인사 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 9 }]
+  ok   배달 인사 map 2 has a name plate per house
+  ok   배달 인사 map 2 has one S and the right goals
+  ok   배달 인사 map 2: every star has a target
+  ok   배달 인사 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 15 }]
+  ok   배달 인사 reference needs 11 commands
+  ok   배달 인사 solution 7 lines <= par 7
+  ok   배달 인사 solved (apples 3/3) 
+  ok   배달 인사 solves map 0 seed 1 
+  ok   배달 인사 solves map 1 seed 1 
+  ok   배달 인사 solves map 2 seed 1 
+  ok   배달 인사 starter code parses
+  ok   보물 지도 bans at_goal()
+  ok   보물 지도 bans get_x()
+  ok   보물 지도 bans get_y()
+  ok   보물 지도 bans goal_x()
+  ok   보물 지도 bans goal_y()
+  ok   보물 지도 bans is_blocked()
+  ok   보물 지도 bans item_here()
+  ok   보물 지도 bans on_apple()
+  ok   보물 지도 bans route()
+  ok   보물 지도 bans segments()
+  ok   보물 지도 map 0 has a name plate per house
+  ok   보물 지도 map 0 has one S and the right goals
+  ok   보물 지도 map 0: every star has a target
+  ok   보물 지도 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 19 }, { "kind": "steps", "max": 34 }]
+  ok   보물 지도 map 1 has a name plate per house
+  ok   보물 지도 map 1 has one S and the right goals
+  ok   보물 지도 map 1: every star has a target
+  ok   보물 지도 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 19 }, { "kind": "steps", "max": 45 }]
+  ok   보물 지도 map 2 has a name plate per house
+  ok   보물 지도 map 2 has one S and the right goals
+  ok   보물 지도 map 2: every star has a target
+  ok   보물 지도 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 19 }, { "kind": "steps", "max": 25 }]
+  ok   보물 지도 reference needs 34 commands
+  ok   보물 지도 solution 19 lines <= par 19
+  ok   보물 지도 solved (apples 4/4) 
+  ok   보물 지도 solves map 0 seed 1 
+  ok   보물 지도 solves map 1 seed 1 
+  ok   보물 지도 solves map 2 seed 1 
+  ok   보물 지도 starter code parses
+  ok   비밀 편지 map 0 has a name plate per house
+  ok   비밀 편지 map 0 has one S and the right goals
+  ok   비밀 편지 map 0: every star has a target
+  ok   비밀 편지 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 8 }]
+  ok   비밀 편지 map 1 has a name plate per house
+  ok   비밀 편지 map 1 has one S and the right goals
+  ok   비밀 편지 map 1: every star has a target
+  ok   비밀 편지 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 9 }]
+  ok   비밀 편지 map 2 has a name plate per house
+  ok   비밀 편지 map 2 has one S and the right goals
+  ok   비밀 편지 map 2: every star has a target
+  ok   비밀 편지 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "steps", "max": 8 }]
+  ok   비밀 편지 reference needs 8 commands
+  ok   비밀 편지 solution 9 lines <= par 9
+  ok   비밀 편지 solved (apples 0/0) 
+  ok   비밀 편지 solves map 0 seed 1 
+  ok   비밀 편지 solves map 1 seed 1 
+  ok   비밀 편지 solves map 2 seed 1 
+  ok   비밀 편지 starter code parses
+  ok   빵집 대기줄 map 0 has a name plate per house
+  ok   빵집 대기줄 map 0 has one S and the right goals
+  ok   빵집 대기줄 map 0: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [철수, 민지, 할머니] / 배달해야 할 집: [민지, 할머니, 철수] (이 순서로)" }
+  ok   빵집 대기줄 map 0: every star has a target
+  ok   빵집 대기줄 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 17 }, { "kind": "steps", "max": 20 }]
+  ok   빵집 대기줄 map 1 has a name plate per house
+  ok   빵집 대기줄 map 1 has one S and the right goals
+  ok   빵집 대기줄 map 1: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [나래, 가온, 다솜] / 배달해야 할 집: [다솜, 가온, 나래] (이 순서로)" }
+  ok   빵집 대기줄 map 1: every star has a target
+  ok   빵집 대기줄 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 17 }, { "kind": "steps", "max": 21 }]
+  ok   빵집 대기줄 map 2 has a name plate per house
+  ok   빵집 대기줄 map 2 has one S and the right goals
+  ok   빵집 대기줄 map 2: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [별, 구름, 해, 달] / 배달해야 할 집: [해, 달, 별, 구름] (이 순서로)" }
+  ok   빵집 대기줄 map 2: every star has a target
+  ok   빵집 대기줄 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 17 }, { "kind": "steps", "max": 25 }]
+  ok   빵집 대기줄 reference needs 20 commands
+  ok   빵집 대기줄 solution 17 lines <= par 17
+  ok   빵집 대기줄 solved (apples 0/0) 
+  ok   빵집 대기줄 solves map 0 seed 1 
+  ok   빵집 대기줄 solves map 1 seed 1 
+  ok   빵집 대기줄 solves map 2 seed 1 
+  ok   빵집 대기줄 starter code parses
+  ok   사과 무게 map 0 has a name plate per house
+  ok   사과 무게 map 0 has one S and the right goals
+  ok   사과 무게 map 0: a shortcut fails (열리지 않아요) -> 문이 열리지 않아요. 암호가 틀렸어요. (말한 것: "135") { "kind": "goal" }
+  ok   사과 무게 map 0: every star has a target
+  ok   사과 무게 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 9 }]
+  ok   사과 무게 map 1 has a name plate per house
+  ok   사과 무게 map 1 has one S and the right goals
+  ok   사과 무게 map 1: every star has a target
+  ok   사과 무게 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 8 }]
+  ok   사과 무게 map 2 has a name plate per house
+  ok   사과 무게 map 2 has one S and the right goals
+  ok   사과 무게 map 2: every star has a target
+  ok   사과 무게 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 11 }]
+  ok   사과 무게 reference needs 9 commands
+  ok   사과 무게 solution 7 lines <= par 7
+  ok   사과 무게 solved (apples 0/0) 
+  ok   사과 무게 solves map 0 seed 1 
+  ok   사과 무게 solves map 1 seed 1 
+  ok   사과 무게 solves map 2 seed 1 
+  ok   사과 무게 starter code parses
+  ok   사과 줍기 map 0 has a name plate per house
+  ok   사과 줍기 map 0 has one S and the right goals
+  ok   사과 줍기 map 0: every star has a target
+  ok   사과 줍기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 5 }]
+  ok   사과 줍기 reference needs 5 commands
+  ok   사과 줍기 solution 5 lines <= par 5
+  ok   사과 줍기 solved (apples 1/1) 
+  ok   사과 줍기 solves map 0 seed 1 
+  ok   사과 줍기 starter code parses
+  ok   사과가 있을 때만 map 0 has a name plate per house
+  ok   사과가 있을 때만 map 0 has one S and the right goals
+  ok   사과가 있을 때만 map 0: every star has a target
+  ok   사과가 있을 때만 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 12 }]
+  ok   사과가 있을 때만 map 1 has a name plate per house
+  ok   사과가 있을 때만 map 1 has one S and the right goals
+  ok   사과가 있을 때만 map 1: every star has a target
+  ok   사과가 있을 때만 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 11 }]
+  ok   사과가 있을 때만 map 2 has a name plate per house
+  ok   사과가 있을 때만 map 2 has one S and the right goals
+  ok   사과가 있을 때만 map 2: every star has a target
+  ok   사과가 있을 때만 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 12 }]
+  ok   사과가 있을 때만 reference needs 12 commands
+  ok   사과가 있을 때만 solution 4 lines <= par 4
+  ok   사과가 있을 때만 solved (apples 4/4) 
+  ok   사과가 있을 때만 solves map 0 seed 1 
+  ok   사과가 있을 때만 solves map 1 seed 1 
+  ok   사과가 있을 때만 solves map 2 seed 1 
+  ok   사과가 있을 때만 starter code parses
+  ok   소용돌이 길 map 0 has a name plate per house
+  ok   소용돌이 길 map 0 has one S and the right goals
+  ok   소용돌이 길 map 0: every star has a target
+  ok   소용돌이 길 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 36 }]
+  ok   소용돌이 길 map 1 has a name plate per house
+  ok   소용돌이 길 map 1 has one S and the right goals
+  ok   소용돌이 길 map 1: every star has a target
+  ok   소용돌이 길 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 22 }]
+  ok   소용돌이 길 map 2 has a name plate per house
+  ok   소용돌이 길 map 2 has one S and the right goals
+  ok   소용돌이 길 map 2: every star has a target
+  ok   소용돌이 길 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 32 }]
+  ok   소용돌이 길 reference needs 36 commands
+  ok   소용돌이 길 solution 5 lines <= par 5
+  ok   소용돌이 길 solved (apples 0/0) 
+  ok   소용돌이 길 solves map 0 seed 1 
+  ok   소용돌이 길 solves map 1 seed 1 
+  ok   소용돌이 길 solves map 2 seed 1 
+  ok   소용돌이 길 starter code parses
+  ok   숫자 쪽지 bans at_goal()
+  ok   숫자 쪽지 bans is_blocked()
+  ok   숫자 쪽지 bans route()
+  ok   숫자 쪽지 map 0 has a name plate per house
+  ok   숫자 쪽지 map 0 has one S and the right goals
+  ok   숫자 쪽지 map 0: every star has a target
+  ok   숫자 쪽지 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 16 }]
+  ok   숫자 쪽지 map 1 has a name plate per house
+  ok   숫자 쪽지 map 1 has one S and the right goals
+  ok   숫자 쪽지 map 1: every star has a target
+  ok   숫자 쪽지 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 13 }]
+  ok   숫자 쪽지 map 2 has a name plate per house
+  ok   숫자 쪽지 map 2 has one S and the right goals
+  ok   숫자 쪽지 map 2: every star has a target
+  ok   숫자 쪽지 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 17 }]
+  ok   숫자 쪽지 reference needs 16 commands
+  ok   숫자 쪽지 solution 8 lines <= par 8
+  ok   숫자 쪽지 solved (apples 0/0) 
+  ok   숫자 쪽지 solves map 0 seed 1 
+  ok   숫자 쪽지 solves map 1 seed 1 
+  ok   숫자 쪽지 solves map 2 seed 1 
+  ok   숫자 쪽지 starter code parses
+  ok   숫자만 골라 더하기 map 0 has a name plate per house
+  ok   숫자만 골라 더하기 map 0 has one S and the right goals
+  ok   숫자만 골라 더하기 map 0: a shortcut fails (열리지 않아요) -> 문이 열리지 않아요. 암호가 틀렸어요. (말한 것: "5") { "kind": "goal" }
+  ok   숫자만 골라 더하기 map 0: every star has a target
+  ok   숫자만 골라 더하기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 8 }]
+  ok   숫자만 골라 더하기 map 1 has a name plate per house
+  ok   숫자만 골라 더하기 map 1 has one S and the right goals
+  ok   숫자만 골라 더하기 map 1: a shortcut fails (열리지 않아요) -> 문이 열리지 않아요. 암호가 틀렸어요. (말한 것: "3") { "kind": "goal" }
+  ok   숫자만 골라 더하기 map 1: every star has a target
+  ok   숫자만 골라 더하기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 6 }]
+  ok   숫자만 골라 더하기 map 2 has a name plate per house
+  ok   숫자만 골라 더하기 map 2 has one S and the right goals
+  ok   숫자만 골라 더하기 map 2: a shortcut fails (열리지 않아요) -> 문이 열리지 않아요. 암호가 틀렸어요. (말한 것: "5") { "kind": "goal" }
+  ok   숫자만 골라 더하기 map 2: every star has a target
+  ok   숫자만 골라 더하기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 9 }]
+  ok   숫자만 골라 더하기 reference needs 8 commands
+  ok   숫자만 골라 더하기 solution 5 lines <= par 5
+  ok   숫자만 골라 더하기 solved (apples 0/0) 
+  ok   숫자만 골라 더하기 solves map 0 seed 1 
+  ok   숫자만 골라 더하기 solves map 1 seed 1 
+  ok   숫자만 골라 더하기 solves map 2 seed 1 
+  ok   숫자만 골라 더하기 starter code parses
+  ok   암호 문 map 0 has a name plate per house
+  ok   암호 문 map 0 has one S and the right goals
+  ok   암호 문 map 0: every star has a target
+  ok   암호 문 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 8 }]
+  ok   암호 문 map 1 has a name plate per house
+  ok   암호 문 map 1 has one S and the right goals
+  ok   암호 문 map 1: every star has a target
+  ok   암호 문 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 9 }]
+  ok   암호 문 map 2 has a name plate per house
+  ok   암호 문 map 2 has one S and the right goals
+  ok   암호 문 map 2: every star has a target
+  ok   암호 문 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 8 }]
+  ok   암호 문 reference needs 8 commands
+  ok   암호 문 solution 4 lines <= par 4
+  ok   암호 문 solved (apples 0/0) 
+  ok   암호 문 solves map 0 seed 1 
+  ok   암호 문 solves map 1 seed 1 
+  ok   암호 문 solves map 2 seed 1 
+  ok   암호 문 starter code parses
+  ok   영수증 map 0 has a name plate per house
+  ok   영수증 map 0 has one S and the right goals
+  ok   영수증 map 0 seed 1: star_ops 65 fits the solution's 50
+  ok   영수증 map 0: every star has a target
+  ok   영수증 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "ops", "max": 65 }]
+  ok   영수증 map 1 has a name plate per house
+  ok   영수증 map 1 has one S and the right goals
+  ok   영수증 map 1 seed 1: star_ops 60 fits the solution's 48
+  ok   영수증 map 1: every star has a target
+  ok   영수증 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "ops", "max": 60 }]
+  ok   영수증 map 2 has a name plate per house
+  ok   영수증 map 2 has one S and the right goals
+  ok   영수증 map 2 seed 1: star_ops 45 fits the solution's 36
+  ok   영수증 map 2: every star has a target
+  ok   영수증 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "ops", "max": 45 }]
+  ok   영수증 reference needs 15 commands
+  ok   영수증 solution 9 lines <= par 10
+  ok   영수증 solved (apples 5/5) 
+  ok   영수증 solves map 0 seed 1 
+  ok   영수증 solves map 1 seed 1 
+  ok   영수증 solves map 2 seed 1 
+  ok   영수증 starter code parses
+  ok   이름 묻기 map 0 has a name plate per house
+  ok   이름 묻기 map 0 has one S and the right goals
+  ok   이름 묻기 map 0: every star has a target
+  ok   이름 묻기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 7 }]
+  ok   이름 묻기 map 1 has a name plate per house
+  ok   이름 묻기 map 1 has one S and the right goals
+  ok   이름 묻기 map 1: every star has a target
+  ok   이름 묻기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 5 }]
+  ok   이름 묻기 map 2 has a name plate per house
+  ok   이름 묻기 map 2 has one S and the right goals
+  ok   이름 묻기 map 2: every star has a target
+  ok   이름 묻기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 9 }]
+  ok   이름 묻기 reference needs 7 commands
+  ok   이름 묻기 solution 4 lines <= par 4
+  ok   이름 묻기 solved (apples 0/0) 
+  ok   이름 묻기 solves map 0 seed 1 
+  ok   이름 묻기 solves map 1 seed 1 
+  ok   이름 묻기 solves map 2 seed 1 
+  ok   이름 묻기 starter code parses
+  ok   장보기 계산 map 0 has a name plate per house
+  ok   장보기 계산 map 0 has one S and the right goals
+  ok   장보기 계산 map 0 seed 1: star_ops 65 fits the solution's 50
+  ok   장보기 계산 map 0: every star has a target
+  ok   장보기 계산 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 65 }]
+  ok   장보기 계산 map 1 has a name plate per house
+  ok   장보기 계산 map 1 has one S and the right goals
+  ok   장보기 계산 map 1 seed 1: star_ops 60 fits the solution's 48
+  ok   장보기 계산 map 1: every star has a target
+  ok   장보기 계산 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 60 }]
+  ok   장보기 계산 map 2 has a name plate per house
+  ok   장보기 계산 map 2 has one S and the right goals
+  ok   장보기 계산 map 2 seed 1: star_ops 45 fits the solution's 36
+  ok   장보기 계산 map 2: every star has a target
+  ok   장보기 계산 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 9 }, { "kind": "ops", "max": 45 }]
+  ok   장보기 계산 reference needs 15 commands
+  ok   장보기 계산 solution 9 lines <= par 9
+  ok   장보기 계산 solved (apples 5/5) 
+  ok   장보기 계산 solves map 0 seed 1 
+  ok   장보기 계산 solves map 1 seed 1 
+  ok   장보기 계산 solves map 2 seed 1 
+  ok   장보기 계산 starter code parses
+  ok   저마다 기억하기 bans at_goal()
+  ok   저마다 기억하기 map 0 has a name plate per house
+  ok   저마다 기억하기 map 0 has one S and the right goals
+  ok   저마다 기억하기 map 0: every star has a target
+  ok   저마다 기억하기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 22 }, { "kind": "steps", "max": 42 }]
+  ok   저마다 기억하기 map 1 has a name plate per house
+  ok   저마다 기억하기 map 1 has one S and the right goals
+  ok   저마다 기억하기 map 1: every star has a target
+  ok   저마다 기억하기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 22 }, { "kind": "steps", "max": 24 }]
+  ok   저마다 기억하기 map 2 has a name plate per house
+  ok   저마다 기억하기 map 2 has one S and the right goals
+  ok   저마다 기억하기 map 2: every star has a target
+  ok   저마다 기억하기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 22 }, { "kind": "steps", "max": 48 }]
+  ok   저마다 기억하기 reference needs 42 commands
+  ok   저마다 기억하기 solution 21 lines <= par 22
+  ok   저마다 기억하기 solved (apples 3/3) 
+  ok   저마다 기억하기 solves map 0 seed 1 
+  ok   저마다 기억하기 solves map 1 seed 1 
+  ok   저마다 기억하기 solves map 2 seed 1 
+  ok   저마다 기억하기 starter code parses
+  ok   점점 커지는 소용돌이 bans is_blocked()
+  ok   점점 커지는 소용돌이 map 0 has a name plate per house
+  ok   점점 커지는 소용돌이 map 0 has one S and the right goals
+  ok   점점 커지는 소용돌이 map 0: every star has a target
+  ok   점점 커지는 소용돌이 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "steps", "max": 28 }]
+  ok   점점 커지는 소용돌이 map 1 has a name plate per house
+  ok   점점 커지는 소용돌이 map 1 has one S and the right goals
+  ok   점점 커지는 소용돌이 map 1: every star has a target
+  ok   점점 커지는 소용돌이 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "steps", "max": 18 }]
+  ok   점점 커지는 소용돌이 map 2 has a name plate per house
+  ok   점점 커지는 소용돌이 map 2 has one S and the right goals
+  ok   점점 커지는 소용돌이 map 2: every star has a target
+  ok   점점 커지는 소용돌이 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 10 }, { "kind": "steps", "max": 40 }]
+  ok   점점 커지는 소용돌이 reference needs 28 commands
+  ok   점점 커지는 소용돌이 solution 10 lines <= par 10
+  ok   점점 커지는 소용돌이 solved (apples 0/0) 
+  ok   점점 커지는 소용돌이 solves map 0 seed 1 
+  ok   점점 커지는 소용돌이 solves map 1 seed 1 
+  ok   점점 커지는 소용돌이 solves map 2 seed 1 
+  ok   점점 커지는 소용돌이 starter code parses
+  ok   정사각형 사과밭 bans at_goal()
+  ok   정사각형 사과밭 bans is_blocked()
+  ok   정사각형 사과밭 map 0 has a name plate per house
+  ok   정사각형 사과밭 map 0 has one S and the right goals
+  ok   정사각형 사과밭 map 0: every star has a target
+  ok   정사각형 사과밭 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 41 }]
+  ok   정사각형 사과밭 map 1 has a name plate per house
+  ok   정사각형 사과밭 map 1 has one S and the right goals
+  ok   정사각형 사과밭 map 1: every star has a target
+  ok   정사각형 사과밭 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 25 }]
+  ok   정사각형 사과밭 map 2 has a name plate per house
+  ok   정사각형 사과밭 map 2 has one S and the right goals
+  ok   정사각형 사과밭 map 2: every star has a target
+  ok   정사각형 사과밭 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 16 }, { "kind": "steps", "max": 61 }]
+  ok   정사각형 사과밭 reference needs 41 commands
+  ok   정사각형 사과밭 solution 16 lines <= par 16
+  ok   정사각형 사과밭 solved (apples 16/16) 
+  ok   정사각형 사과밭 solves map 0 seed 1 
+  ok   정사각형 사과밭 solves map 1 seed 1 
+  ok   정사각형 사과밭 solves map 2 seed 1 
+  ok   정사각형 사과밭 starter code parses
+  ok   조심조심 줍기 bans item_here()
+  ok   조심조심 줍기 bans on_apple()
+  ok   조심조심 줍기 map 0 has a name plate per house
+  ok   조심조심 줍기 map 0 has one S and the right goals
+  ok   조심조심 줍기 map 0: every star has a target
+  ok   조심조심 줍기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 16 }]
+  ok   조심조심 줍기 map 1 has a name plate per house
+  ok   조심조심 줍기 map 1 has one S and the right goals
+  ok   조심조심 줍기 map 1: every star has a target
+  ok   조심조심 줍기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 16 }]
+  ok   조심조심 줍기 map 2 has a name plate per house
+  ok   조심조심 줍기 map 2 has one S and the right goals
+  ok   조심조심 줍기 map 2: every star has a target
+  ok   조심조심 줍기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 12 }]
+  ok   조심조심 줍기 reference needs 16 commands
+  ok   조심조심 줍기 solution 6 lines <= par 6
+  ok   조심조심 줍기 solved (apples 3/3) 
+  ok   조심조심 줍기 solves map 0 seed 1 
+  ok   조심조심 줍기 solves map 1 seed 1 
+  ok   조심조심 줍기 solves map 2 seed 1 
+  ok   조심조심 줍기 starter code parses
+  ok   종류마다 하나씩 map 0 has a name plate per house
+  ok   종류마다 하나씩 map 0 has one S and the right goals
+  ok   종류마다 하나씩 map 0: every star has a target
+  ok   종류마다 하나씩 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 11 }]
+  ok   종류마다 하나씩 map 1 has a name plate per house
+  ok   종류마다 하나씩 map 1 has one S and the right goals
+  ok   종류마다 하나씩 map 1: every star has a target
+  ok   종류마다 하나씩 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 10 }]
+  ok   종류마다 하나씩 map 2 has a name plate per house
+  ok   종류마다 하나씩 map 2 has one S and the right goals
+  ok   종류마다 하나씩 map 2: every star has a target
+  ok   종류마다 하나씩 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 8 }]
+  ok   종류마다 하나씩 reference needs 11 commands
+  ok   종류마다 하나씩 solution 7 lines <= par 7
+  ok   종류마다 하나씩 solved (apples 3/7) 
+  ok   종류마다 하나씩 solves map 0 seed 1 
+  ok   종류마다 하나씩 solves map 1 seed 1 
+  ok   종류마다 하나씩 solves map 2 seed 1 
+  ok   종류마다 하나씩 starter code parses
+  ok   좌표 계산 bans at_goal()
+  ok   좌표 계산 bans is_blocked()
+  ok   좌표 계산 map 0 has a name plate per house
+  ok   좌표 계산 map 0 has one S and the right goals
+  ok   좌표 계산 map 0: every star has a target
+  ok   좌표 계산 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 8 }]
+  ok   좌표 계산 map 1 has a name plate per house
+  ok   좌표 계산 map 1 has one S and the right goals
+  ok   좌표 계산 map 1: every star has a target
+  ok   좌표 계산 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 4 }]
+  ok   좌표 계산 map 2 has a name plate per house
+  ok   좌표 계산 map 2 has one S and the right goals
+  ok   좌표 계산 map 2: every star has a target
+  ok   좌표 계산 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 6 }, { "kind": "steps", "max": 10 }]
+  ok   좌표 계산 reference needs 8 commands
+  ok   좌표 계산 solution 6 lines <= par 6
+  ok   좌표 계산 solved (apples 0/0) 
+  ok   좌표 계산 solves map 0 seed 1 
+  ok   좌표 계산 solves map 1 seed 1 
+  ok   좌표 계산 solves map 2 seed 1 
+  ok   좌표 계산 starter code parses
+  ok   좌표 쪽지 bans at_goal()
+  ok   좌표 쪽지 bans get_x()
+  ok   좌표 쪽지 bans get_y()
+  ok   좌표 쪽지 bans goal_x()
+  ok   좌표 쪽지 bans goal_y()
+  ok   좌표 쪽지 bans is_blocked()
+  ok   좌표 쪽지 bans route()
+  ok   좌표 쪽지 bans segments()
+  ok   좌표 쪽지 map 0 has a name plate per house
+  ok   좌표 쪽지 map 0 has one S and the right goals
+  ok   좌표 쪽지 map 0: every star has a target
+  ok   좌표 쪽지 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 14 }, { "kind": "steps", "max": 8 }]
+  ok   좌표 쪽지 map 1 has a name plate per house
+  ok   좌표 쪽지 map 1 has one S and the right goals
+  ok   좌표 쪽지 map 1: every star has a target
+  ok   좌표 쪽지 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 14 }, { "kind": "steps", "max": 10 }]
+  ok   좌표 쪽지 map 2 has a name plate per house
+  ok   좌표 쪽지 map 2 has one S and the right goals
+  ok   좌표 쪽지 map 2: every star has a target
+  ok   좌표 쪽지 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 14 }, { "kind": "steps", "max": 12 }]
+  ok   좌표 쪽지 map 3 has a name plate per house
+  ok   좌표 쪽지 map 3 has one S and the right goals
+  ok   좌표 쪽지 map 3: every star has a target
+  ok   좌표 쪽지 map 3: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 14 }, { "kind": "steps", "max": 8 }]
+  ok   좌표 쪽지 reference needs 8 commands
+  ok   좌표 쪽지 solution 14 lines <= par 14
+  ok   좌표 쪽지 solved (apples 0/0) 
+  ok   좌표 쪽지 solves map 0 seed 1 
+  ok   좌표 쪽지 solves map 1 seed 1 
+  ok   좌표 쪽지 solves map 2 seed 1 
+  ok   좌표 쪽지 solves map 3 seed 1 
+  ok   좌표 쪽지 starter code parses
+  ok   주문 배달 map 0 has a name plate per house
+  ok   주문 배달 map 0 has one S and the right goals
+  ok   주문 배달 map 0: every star has a target
+  ok   주문 배달 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 19 }]
+  ok   주문 배달 map 1 has a name plate per house
+  ok   주문 배달 map 1 has one S and the right goals
+  ok   주문 배달 map 1: every star has a target
+  ok   주문 배달 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 19 }]
+  ok   주문 배달 map 2 has a name plate per house
+  ok   주문 배달 map 2 has one S and the right goals
+  ok   주문 배달 map 2: every star has a target
+  ok   주문 배달 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 20 }]
+  ok   주문 배달 reference needs 19 commands
+  ok   주문 배달 solution 8 lines <= par 8
+  ok   주문 배달 solved (apples 0/0) 
+  ok   주문 배달 solves map 0 seed 1 
+  ok   주문 배달 solves map 1 seed 1 
+  ok   주문 배달 solves map 2 seed 1 
+  ok   주문 배달 starter code parses
+  ok   짝수 우편함 map 0 has a name plate per house
+  ok   짝수 우편함 map 0 has one S and the right goals
+  ok   짝수 우편함 map 0: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [2, 6, 8, 10, 12] / 배달해야 할 집: [8, 12, 6]" }
+  ok   짝수 우편함 map 0: every star has a target
+  ok   짝수 우편함 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 12 }]
+  ok   짝수 우편함 map 1 has a name plate per house
+  ok   짝수 우편함 map 1 has one S and the right goals
+  ok   짝수 우편함 map 1: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [2, 4, 10] / 배달해야 할 집: [10, 4]" }
+  ok   짝수 우편함 map 1: every star has a target
+  ok   짝수 우편함 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 8 }]
+  ok   짝수 우편함 map 2 has a name plate per house
+  ok   짝수 우편함 map 2 has one S and the right goals
+  ok   짝수 우편함 map 2: a shortcut fails (delivery) ->  { "kind": "delivery", "text": "배달한 집: [2, 4, 6, 8] / 배달해야 할 집: [2, 4, 6]" }
+  ok   짝수 우편함 map 2: every star has a target
+  ok   짝수 우편함 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 5 }, { "kind": "steps", "max": 11 }]
+  ok   짝수 우편함 reference needs 12 commands
+  ok   짝수 우편함 solution 5 lines <= par 5
+  ok   짝수 우편함 solved (apples 0/0) 
+  ok   짝수 우편함 solves map 0 seed 1 
+  ok   짝수 우편함 solves map 1 seed 1 
+  ok   짝수 우편함 solves map 2 seed 1 
+  ok   짝수 우편함 starter code parses
+  ok   쪽지 따라가기 bans at_goal()
+  ok   쪽지 따라가기 bans is_blocked()
+  ok   쪽지 따라가기 map 0 has a name plate per house
+  ok   쪽지 따라가기 map 0 has one S and the right goals
+  ok   쪽지 따라가기 map 0: every star has a target
+  ok   쪽지 따라가기 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 18 }]
+  ok   쪽지 따라가기 map 1 has a name plate per house
+  ok   쪽지 따라가기 map 1 has one S and the right goals
+  ok   쪽지 따라가기 map 1: every star has a target
+  ok   쪽지 따라가기 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 10 }]
+  ok   쪽지 따라가기 map 2 has a name plate per house
+  ok   쪽지 따라가기 map 2 has one S and the right goals
+  ok   쪽지 따라가기 map 2: every star has a target
+  ok   쪽지 따라가기 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 7 }, { "kind": "steps", "max": 14 }]
+  ok   쪽지 따라가기 reference needs 18 commands
+  ok   쪽지 따라가기 solution 7 lines <= par 7
+  ok   쪽지 따라가기 solved (apples 0/0) 
+  ok   쪽지 따라가기 solves map 0 seed 1 
+  ok   쪽지 따라가기 solves map 1 seed 1 
+  ok   쪽지 따라가기 solves map 2 seed 1 
+  ok   쪽지 따라가기 starter code parses
+  ok   첫 걸음 map 0 has a name plate per house
+  ok   첫 걸음 map 0 has one S and the right goals
+  ok   첫 걸음 map 0: every star has a target
+  ok   첫 걸음 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 4 }, { "kind": "steps", "max": 4 }]
+  ok   첫 걸음 reference needs 4 commands
+  ok   첫 걸음 solution 4 lines <= par 4
+  ok   첫 걸음 solved (apples 0/0) 
+  ok   첫 걸음 solves map 0 seed 1 
+  ok   첫 걸음 starter code parses
+  ok   한가운데 bans at_goal()
+  ok   한가운데 map 0 has a name plate per house
+  ok   한가운데 map 0 has one S and the right goals
+  ok   한가운데 map 0: every star has a target
+  ok   한가운데 map 0: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 12 }]
+  ok   한가운데 map 1 has a name plate per house
+  ok   한가운데 map 1 has one S and the right goals
+  ok   한가운데 map 1: every star has a target
+  ok   한가운데 map 1: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 17 }]
+  ok   한가운데 map 2 has a name plate per house
+  ok   한가운데 map 2 has one S and the right goals
+  ok   한가운데 map 2: every star has a target
+  ok   한가운데 map 2: the solution earns 3 stars [{ "kind": "clear", "max": 0 }, { "kind": "lines", "max": 8 }, { "kind": "steps", "max": 9 }]
+  ok   한가운데 reference needs 12 commands
+  ok   한가운데 solution 8 lines <= par 8
+  ok   한가운데 solved (apples 0/0) 
+  ok   한가운데 solves map 0 seed 1 
+  ok   한가운데 solves map 1 seed 1 
+  ok   한가운데 solves map 2 seed 1 
+  ok   한가운데 starter code parses
