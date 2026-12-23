@@ -64,8 +64,19 @@ func test_rows(t: SceneTree) -> void:
 	t._expect(_labels(CommandCards.rows(wide, _chars, 89, 57)) == [["x".repeat(100)], ["go"]], "cards: a too wide card gets its own row")
 	var none: Array[Dictionary] = []
 	t._expect(CommandCards.rows(none, _chars).is_empty(), "cards: no cards, no rows")
-	var default_rows := CommandCards.rows([_card("x".repeat(368), "command"), _card("y".repeat(568), "command")] as Array[Dictionary], _chars)
-	t._expect(default_rows.size() == 2, "cards: default widths are 390 then 590")
+	# The default widths at their edges. A label is 22 narrower than its card, and the gap is 7.
+	t._expect(_default_row_sizes([100, 239]) == [2], "cards: 390 fits on the first row")
+	t._expect(_default_row_sizes([100, 240]) == [1, 1], "cards: 391 does not fit on the first row")
+	t._expect(_default_row_sizes([368, 200, 339]) == [1, 2], "cards: 590 fits on the second row")
+	t._expect(_default_row_sizes([368, 200, 340]) == [1, 1, 1], "cards: 591 does not fit on the second row")
+
+
+## Cards per row with the default widths, for labels of the given lengths.
+func _default_row_sizes(lengths: Array) -> Array:
+	var cards: Array[Dictionary] = []
+	for length in lengths:
+		cards.append(_card("x".repeat(length), "command"))
+	return CommandCards.rows(cards, _chars).map(func(row: Array) -> int: return row.size())
 
 
 func test_banned_text(t: SceneTree) -> void:
