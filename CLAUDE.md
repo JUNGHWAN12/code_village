@@ -92,7 +92,8 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
 ## Villagers (quest givers)
 - `scripts/dialogue.gd`: `CAST` (name, speech style; the keys are also picture names) and `LEVELS[i]` (intro, hints,
   success) for `Levels.ALL[i]`; failure lines come from the speaker's style in `FAIL`, lines about a missed star from
-  `STAR` (`Dialogue.star_hint`; a level can set its own in `star_hints`). The intro lines are not shown yet.
+  `STAR` (`Dialogue.star_hint`; a level can set its own in `star_hints`). `RequestPanel.play_intro()` plays the
+  intro lines when a level opens; it stands still while a sheet is open.
 - `success` is said for every solution, also a long one: nothing in it about the number of lines or the way it was solved.
   It is said on every map too: no thing, number, direction or person that differs per map (also in intro and hints).
 - All of it appears in one place, `RequestPanel.say(label, text, mood)`: "힌트 1/3", "다시 볼까요", "부탁 해결".
@@ -166,10 +167,10 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `--sheet=3,6,24` (or `all`) saves pictures of every map and of the solved level to `build/sheet/`. `--level=24 --measure=10`
   runs the solution for 10 s in full screen and prints `DEV fps avg=… worst=…ms open=…ms`; put `--disable-vsync` before
   the `--` to see how much room there is.
-- Export: `godot --headless --path . --export-release "Windows review" build/CodeVillage-review1.exe` (one file, about
+- Export: `godot --headless --path . --export-release "Windows review" build/CodeVillage-review2a.exe` (one file, about
   130 MB; needs the official export templates of exactly this Godot version). `export_presets.cfg` is in git: keep
   paths of a PC and signing data out of it. The preset `Windows` is the same without the feature tag `review`, which
-  no code reads yet. Never commit the exe. What a teacher should look at is in `docs/review-1.md`.
+  no code reads yet. Never commit the exe. What a teacher should look at is in `docs/review-2a.md`.
 - `project.godot` was once overwritten with stale settings (no `run/main_scene`), most likely by a Godot editor
   that had been open since before the settings changed. Close the editor before editing `project.godot` by hand.
 
@@ -187,7 +188,8 @@ when a level is placed into an earlier chapter. `required` also takes `dict`, `t
 When writing level text from a shell heredoc, check that `\n` inside GDScript strings stayed escaped.
 
 ## Tooling
-- MCP `godot` (@coding-solo/godot-mcp, project scope in `.mcp.json`). Keep `GODOT_PATH` with forward slashes; backslashes get stripped.
+- MCP `godot` (@coding-solo/godot-mcp, project scope in `.mcp.json`). It takes the environment variable
+  `GODOT_PATH` of the PC (the console program, with forward slashes; backslashes get stripped): never write a path into the file.
   Not local scope: VS Code opens the folder as `d:\...` but local scope is keyed by `D:/...`, so the server never loads there.
 - Only `godot-interactive` loads from the skills plugin; the other 4 `SKILL.md` files have no YAML frontmatter.
 - Skills plugin `godot-claude-skills` is enabled in `.claude/settings.json`. Its `godot-interactive` / `godot-live-edit`
