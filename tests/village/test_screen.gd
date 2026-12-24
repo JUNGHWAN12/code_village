@@ -35,6 +35,7 @@ func run(t: SceneTree) -> void:
 	await test_else_cards(t)
 	await test_tabs(t)
 	await test_empty_steps(t)
+	await test_undo_closes_the_list(t)
 	await test_random_walk(t)
 	await test_card_lines(t)
 	await test_flash(t)
@@ -991,6 +992,55 @@ func test_empty_steps(t: SceneTree) -> void:
 	t._expect(code.text == "repeat 7:\n    \npick()", "empty: redo behind Enter -> %s" % [code.text])
 
 
+## A completion list is for the code it opened on: undo and redo close it.
+func test_undo_closes_the_list(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	for way: Array in [[["while ...:"], "is"], [["if ...:", "pick()", "if ...:"], "pr"]]:
+		for keys: bool in [false, true]:
+			for accept: Key in [KEY_ENTER, KEY_TAB]:
+				await _start(t)
+				for label: String in way[0]:
+					_card(label)
+					await t.process_frame
+				await _type(t, way[1])
+				t._expect(code.completing(), "list: open for %s" % way[1])
+				if keys:
+					_key(t, KEY_Z, 0, false, true)
+				else:
+					edit.undo()
+				var before := code.text
+				t._expect(not code.completing(), "list: closed by undo")
+				_key(t, accept)
+				await t.process_frame
+				t._expect(not code.completing() and code.text.replace(" ", "") == before.replace(" ", ""),
+						"list: %s, undo (%s), %s -> %s" % [way[1], "keys" if keys else "call", OS.get_keycode_string(accept), [code.text]])
+	# Redo too, and the list does not open again by itself on the code that comes back.
+	await _start(t)
+	await _type(t, "pr")
+	edit.undo()
+	await t.process_frame
+	await _type(t, "mo")
+	edit.undo()
+	edit.redo()
+	t._expect(not code.completing(), "list: closed by redo")
+	await t.process_frame
+	t._expect(not code.completing(), "list: stays closed")
+	await _type(t, "v")
+	t._expect(code.completing(), "list: typing opens it again")
+	# The caret is where it was before the Enter that went into the block.
+	await _start(t)
+	await _type(t, "repeat 7:")
+	edit.cancel_code_completion()
+	edit.set_caret_column(8)
+	await t.process_frame
+	_key(t, KEY_ENTER)
+	edit.undo()
+	t._expect(code.text == "repeat 7:" and edit.get_caret_line() == 0 and edit.get_caret_column() == 8,
+			"list: undo of Enter puts the caret back -> %d:%d" % [edit.get_caret_line(), edit.get_caret_column()])
+
+
 ## Counts what the engine reports as an error.
 class ErrorCount:
 	extends Logger
@@ -1009,10 +1059,10 @@ func test_random_walk(t: SceneTree) -> void:
 	var edit := code.edit
 	var cards: Array = ["if ...:", "while ...:", "repeat N:", "for x in 목록:", "elif ...:", "else:", "on_apple()", "n",
 			"is not None", "%", "not", "not", "move()", "pick()"]
-	var keys: Array = ["Enter", "Tab", "7", "undo", "undo", "undo", "redo", "redo", "run", "caret"]
+	# Not here: Delete at the very end and Shift+Tab with nothing to unindent leave an empty step of undo in a
+	# plain CodeEdit too.
+	var keys: Array = ["Enter", "Enter", "Tab", "Tab", "Backspace", "7", "word", "word", "undo", "undo", "undo", "redo", "redo", "run", "caret"]
 	var seeds: Array = range(maxi(OS.get_environment("WALK_SEEDS").to_int(), 40))
-	if not 160 in seeds:
-		seeds.append(160)  # found an empty undo step
 	var errors := ErrorCount.new()
 	OS.add_logger(errors)
 	var wrong: Array = []
@@ -1029,10 +1079,18 @@ func test_random_walk(t: SceneTree) -> void:
 			var before := code.text
 			var part := code.slot_text()
 			edit.grab_focus()
-			edit.cancel_code_completion()
+			var listed := code.completing()
+			var version := edit.get_version()
+			var headless := _headless_lines(before)
 			match act:
 				"Enter": _key(t, KEY_ENTER)
 				"Tab": _key(t, KEY_TAB)
+				"Backspace": _key(t, KEY_BACKSPACE)
+				"word":
+					for ch: String in ["is", "pr", "mo", "on"][rng.randi() % 4]:
+						_key(t, KEY_NONE, ch.unicode_at(0))
+						been[code.text] = true
+						await t.process_frame
 				"7": _key(t, KEY_NONE, "7".unicode_at(0))
 				"undo": _key(t, KEY_Z, 0, false, true)
 				"redo": _key(t, KEY_Y, 0, false, true)
@@ -1041,25 +1099,39 @@ func test_random_walk(t: SceneTree) -> void:
 					_screen.set_running(true, false)
 					_screen.set_running(false, false)
 				"caret":
+					edit.cancel_code_completion()  # as a click does
 					edit.deselect()
 					edit.set_caret_line(rng.randi() % edit.get_line_count())
 					edit.set_caret_column(rng.randi() % (edit.get_line(edit.get_caret_line()).length() + 1))
 				_: _card(act)
+			var bad := ""
+			if act in ["undo", "redo"] and edit.get_version() != version and code.completing():
+				bad = "a list over undone code"
 			if rng.randf() < 0.3:
 				await t.process_frame
-			var bad := ""
-			for line in code.text.split("\n"):
-				if line.strip_edges().begins_with(":"):
-					bad = "a split header"
+				if act in ["undo", "redo"] and edit.get_version() != version and code.completing():
+					bad = "a list over undone code"
+			# Backspace may erase the word in front of a ":".
+			if act != "Backspace" and _headless_lines(code.text) > headless:
+				bad = "a split header"
 			# What may have come and gone, not counting blanks.
 			var grew := _letters(code.text) - _letters(before)
 			match act:
 				"undo", "redo":
 					if not been.has(code.text):
 						bad = "a text that never was"
+				"Enter", "Tab" when listed:
+					if grew < -4 or grew > 30:
+						bad = "letters of a completion"
 				"Enter", "Tab", "run", "caret":
 					if grew != 0:
 						bad = "letters changed"
+				"Backspace":
+					if grew > 0 or grew < -maxi(_letters(part), 2):
+						bad = "letters erased"
+				"word":
+					if grew > 2 or grew < 2 - _letters(part):
+						bad = "letters of a word"
 				"7":
 					if grew > 1 or grew < 1 - _letters(part):
 						bad = "letters of a digit"
@@ -1078,6 +1150,11 @@ func test_random_walk(t: SceneTree) -> void:
 	OS.remove_logger(errors)
 	var took := (Time.get_ticks_msec() - began) / 1000.0
 	t._expect(wrong.is_empty(), "walk: %d seeds x 30 in %.1f s %s" % [seeds.size(), took, "\n".join(wrong)])
+
+
+## How many lines begin with the ":" of a header.
+static func _headless_lines(text: String) -> int:
+	return Array(text.split("\n")).filter(func(line: String) -> bool: return line.strip_edges().begins_with(":")).size()
 
 
 static func _letters(text: String) -> int:

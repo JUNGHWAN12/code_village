@@ -95,7 +95,7 @@ var _inserting: bool = false  # insert() is changing the text, not the player
 var _replayed: bool = false  # by undo or redo, which bring an old selection back with them
 ## {"code", "slot"} of every state in which a card has left a part waiting, since the text was set.
 var _waits: Array[Dictionary] = []
-var _card_version: int = -1  # of the text as the last card left it
+var _quiet_version: int = -1  # of a text that a card, undo or redo left: no completion list for it
 var _flash_line: int = -1
 var _flash_left: float
 
@@ -275,7 +275,7 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		edit.insert_text_at_caret(snippet)
 	edit.end_complex_operation()
 	_inserting = false
-	_card_version = edit.get_version()
+	_quiet_version = edit.get_version()
 	if slot_text() != "":
 		_waits.append({"code": edit.text, "slot": _slot.duplicate()})
 	edit.grab_focus()
@@ -437,10 +437,11 @@ func _inner_indent(header: int) -> String:
 func _go_into_block(header: int) -> void:
 	var indent := _inner_indent(header)
 	if header + 1 >= edit.get_line_count() or edit.get_line(header + 1) != indent:
+		# A step of undo of its own, apart from the typing before, which also puts the caret back where it is
+		# now. Only around a change: see insert().
+		edit.begin_complex_operation()
 		edit.set_caret_line(header)
 		edit.set_caret_column(edit.get_line(header).length())
-		# A step of undo of its own, apart from the typing before. Only around a change: see insert().
-		edit.begin_complex_operation()
 		edit.insert_text_at_caret("\n" + indent)
 		edit.end_complex_operation()
 	edit.set_caret_line(header + 1)
@@ -550,6 +551,7 @@ func _on_lines_edited(from: int, to: int) -> void:
 	_slot = {}
 	_filled = {}
 	if edit.has_redo():  # true only while undo or redo changes the text
+		edit.cancel_code_completion()  # it is for the text of before; a key may come at once
 		_replayed = true
 		_settle_replay.call_deferred()
 	# Lines that come or go at or above the lit one would move the light to another line.
@@ -565,6 +567,7 @@ func _settle_replay() -> void:
 	if not _replayed:
 		return
 	_replayed = false
+	_quiet_version = edit.get_version()
 	for state in _waits:
 		if state["code"] == edit.text:
 			_slot = state["slot"].duplicate()
@@ -817,8 +820,9 @@ func _on_text_changed() -> void:
 		_error_line = -1
 		_paint_marks()
 	code_changed.emit()
-	if edit.get_version() == _card_version:
-		return  # a card, not typing
+	_settle_replay()
+	if edit.get_version() == _quiet_version:
+		return  # not typing
 	# Offer completions while a word is being typed (2+ letters), but not inside text or comments.
 	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())
 	var m := _word_re.search(before)
