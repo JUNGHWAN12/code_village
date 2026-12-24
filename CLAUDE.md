@@ -117,7 +117,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   without saving and says so. `tests/file_lock.gd` locks a file for a test.
 - Code is saved with every run, on closing, when the window loses the focus and 3 s after the last letter (`_autosave`).
 - Fill the editor with `start_edit(i)`, save with `set_code(i, text)`. `save_failed` means that a write did not reach
-  the disk; the game goes on and says so once in the log, and the autosave tries again 3 s later. It is about the
+  the disk; the game goes on and says so once in the log, and what is waiting is tried again after 3, 6, 12, then every
+  24 s, without waiting for a locked file (`Progress.retry`). It is about the
   student's record only: `settings.cfg` is silently written with a later save.
 - Tests and scripts that drive the game use a folder of their own (`user://test_*/`) and delete it at the end.
 

@@ -242,6 +242,14 @@ func has_unsaved() -> bool:
 	return not _read_only and _id != "" and not _changed.is_empty()
 
 
+## Another try at what is waiting, without waiting for a file in use: the game must not stand still.
+func retry() -> bool:
+	GameFiles.hurried = true
+	var saved := _save()
+	GameFiles.hurried = false
+	return saved
+
+
 func set_last_level(i: int) -> void:
 	_put("meta", "last_level", i)
 
@@ -479,7 +487,11 @@ func _close() -> void:
 ## read again first, since another game window may have the same student open.
 func _save() -> bool:
 	if not _settings_changed.is_empty():
+		# A locked settings.cfg must not hold up the record.
+		var hurried := GameFiles.hurried
+		GameFiles.hurried = true
 		_save_settings()
+		GameFiles.hurried = hurried
 	if _read_only or _id == "" or _changed.is_empty():
 		return true
 	var place := STUDENTS

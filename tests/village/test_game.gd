@@ -60,6 +60,8 @@ func run(t: SceneTree) -> void:
 	await test_selection_goes_away(t)
 	await test_focus_after_a_click(t)
 	await test_saved_again(t)
+	await test_run_save_tried_again(t)
+	await test_retries_get_rarer(t)
 	await test_loops_on_the_screen(t)
 	await _close()
 	test_dev_flags(t)
@@ -745,7 +747,6 @@ func test_saved_while_typing(t: SceneTree) -> void:
 	t._expect(_saved("typing", STEP_3) == "#unl", "game: but on closing")
 
 
-## Counting the lines of a long program takes many milliseconds, so not with every command.
 ## A save that failed while nobody types is tried again by itself.
 func test_saved_again(t: SceneTree) -> void:
 	await _start(t, "again")
@@ -755,12 +756,78 @@ func test_saved_again(t: SceneTree) -> void:
 	var count := [0]
 	_main.progress.save_failed.connect(func() -> void: count[0] += 1)
 	_main.screen.code.edit.insert_text_at_caret("move()")
-	await t.create_timer(_main.AUTOSAVE_SECONDS * 2.0 + 1.0).timeout
+	await t.create_timer(_main.AUTOSAVE_SECONDS * 2.0 + 0.5).timeout
 	t._expect(count[0] >= 2 and _log().count(NOT_SAVED) == 1, "game: tried %d times, one message" % count[0])
 	DirAccess.remove_absolute(path.path_join("x"))
 	DirAccess.remove_absolute(path)
-	await t.create_timer(_main.AUTOSAVE_SECONDS + 0.5).timeout
+	await t.create_timer(_main.RETRY_SECONDS[1] + 0.5).timeout
 	t._expect(_saved("again", STEP_3) == "move()", "game: saved without another letter")
+
+
+## Every failed write of the record is tried again, not only the autosave's.
+func test_run_save_tried_again(t: SceneTree) -> void:
+	await _start(t, "rerun")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	var path := _block_saves("rerun")
+	await _main.start_run(false, true)
+	_unblock_saves(path)
+	_main.screen.code.text = ""  # what is waiting is written, not what the editor shows now
+	await t.create_timer(_main.RETRY_SECONDS[0] + 0.5).timeout
+	t._expect(_saved("rerun", STEP_3) == Levels.ALL[STEP_3]["solution"], "game: the code of a run is saved later")
+	t._expect(_stars("rerun", STEP_3) == 7, "game: and its stars")
+	# Only the stars fail: the code is on the disk already.
+	await _start(t, "stars")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main._save_code()
+	path = _block_saves("stars")
+	await _main.start_run(false, true)
+	_unblock_saves(path)
+	t._expect(_stars("stars", STEP_3) == 0, "game: the stars are not on the disk")
+	await t.create_timer(_main.RETRY_SECONDS[0] + 0.5).timeout
+	t._expect(_stars("stars", STEP_3) == 7, "game: the stars are saved later")
+
+
+func test_retries_get_rarer(t: SceneTree) -> void:
+	await _start(t, "rarer")
+	await _open(t, STEP_3, "")
+	var path := _block_saves("rarer")
+	_main.screen.code.text = "move()"
+	_main._save_code()
+	await _frames(t, 2)
+	var waits: Array = []
+	for i in 5:
+		waits.append(roundi((_main._retry_at - Time.get_ticks_msec()) / 1000.0))
+		_main._retry_at = 1  # now
+		await _frames(t, 2)
+	t._expect(waits == [3, 6, 12, 24, 24], "game: retries after %s s" % [waits])
+	_unblock_saves(path)
+	_main._retry_at = 1
+	await _frames(t, 3)
+	t._expect(_saved("rarer", STEP_3) == "move()" and _main._retry_at == 0, "game: written, and nothing more to try")
+	path = _block_saves("rarer")
+	_main.screen.code.text = "pick()"
+	_main._save_code()
+	await _frames(t, 2)
+	t._expect(roundi((_main._retry_at - Time.get_ticks_msec()) / 1000.0) == 3, "game: the next failure starts with 3 s again")
+	_unblock_saves(path)
+
+
+## A folder where the unfinished file goes: nothing can be written. Returns its path.
+func _block_saves(folder: String) -> String:
+	var path: String = ROOT.path_join("%s/students/%s.cfg.tmp" % [folder, _main.progress.student_id()])
+	DirAccess.make_dir_recursive_absolute(path.path_join("x"))
+	return path
+
+
+func _unblock_saves(path: String) -> void:
+	DirAccess.remove_absolute(path.path_join("x"))
+	DirAccess.remove_absolute(path)
+
+
+func _stars(folder: String, index: int) -> int:
+	var p := Progress.new(ROOT.path_join(folder))
+	p.open_student(p.students()[0]["id"])
+	return p.star_mask(index)
 
 
 func test_loops_on_the_screen(t: SceneTree) -> void:
@@ -778,6 +845,7 @@ func test_loops_on_the_screen(t: SceneTree) -> void:
 		t._expect(said.contains("[[...]]") and said.contains("보고가 틀렸어요"), "game: a list in itself, fast %s -> %s" % [fast, said])
 
 
+## Counting the lines of a long program takes many milliseconds, so not with every command.
 func test_long_code_runs_fast(t: SceneTree) -> void:
 	await _start(t, "long")
 	await _open(t, STEP_3, "repeat 500:\n    turn_left()\n" + "x = 'abcdefghijklmnopqrstuvwxyz'\n".repeat(3000))

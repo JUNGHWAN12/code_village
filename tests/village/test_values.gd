@@ -329,8 +329,9 @@ func test_holds_itself(t: SceneTree) -> void:
 	r = await _run_on(24, two + "print(a == b, a != b, b in [a])", CommandHost)
 	t._expect(r["ok"] and r["ms"] < 1000 and "|".join(r["host"].out) == "False True False", "values: two lists in themselves %s %s" % [r["host"].out, r["message"]])
 	r = await _run_on(24, two + "print(a < b)", CommandHost)
-	t._expect(not r["ok"] and r["ms"] < 2000 and r["message"].contains("너무 깊게"), "values: and which is bigger -> %s (%d ms)" % [r["message"], r["ms"]])
+	t._expect(not r["ok"] and r["ms"] < 500 and r["message"].contains("너무 깊게"), "values: and which is bigger -> %s (%d ms)" % [r["message"], r["ms"]])
 	await t._expect_print("a = []\nb = []\nrepeat 1500:\n    a = [a]\n    b = [b]\nprint(a == b, a == [b])", "True False", "values: 1500 lists inside each other are compared")
+	await t._expect_print("print(1 == 1.0, True == 1, 'a' == 'a', 'a' != 'b', None == None, None == 0, '1' == 1)", "True True True True True False False", "values: single values compare as before")
 	await t._expect_print("print([1, [2, 3]] < [1, [2, 4]], (1, (2,)) > (1, (2, 0)), {'a': [1]} == {'a': [1.0]}, [[1]] == [[2]])", "True False True False", "values: nested lists compare as before")
 
 

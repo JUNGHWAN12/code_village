@@ -38,6 +38,7 @@ func run(t: SceneTree) -> void:
 		test_long_lock_and_the_old_save(t)
 		test_only_settings_locked(t)
 		test_read_but_not_renamed(t)
+		test_retry_does_not_wait(t)
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "progress: the test folder is gone")
 	t.done()
@@ -690,6 +691,38 @@ func test_read_but_not_renamed(t: SceneTree) -> void:
 	var saved := _opened("held")
 	t._expect(saved.code(0) == "three" and saved.code(1) == "pick()", "lock: and made up for afterwards")
 	t._expect(FileAccess.get_file_as_bytes(path + ".bak") == record and not FileAccess.file_exists(path + ".old"), "lock: the .bak is the record before")
+
+
+## The game stands still while a file is waited for. _in_vain is cleared so that nothing depends on the
+## memory of an earlier wait.
+func test_retry_does_not_wait(t: SceneTree) -> void:
+	var p := _fresh("nowait")
+	p.create_student("민준")
+	p.set_code(0, "one")
+	var path := _folder("nowait").path_join("students/s001.cfg")
+	for readable: bool in [false, true]:
+		var how := "readable" if readable else "closed"
+		var lock := FileLock.new(path, 60000, readable)
+		p.set_code(0, how)
+		var slowest := 0
+		var saved := false
+		for i in 3:
+			GameFiles._in_vain.clear()
+			var from := Time.get_ticks_msec()
+			saved = p.retry() or saved
+			slowest = maxi(slowest, Time.get_ticks_msec() - from)
+		t._expect(not saved and p.has_unsaved() and slowest < 100, "lock: a retry of a %s record takes %d ms" % [how, slowest])
+		lock.free_it(path)
+		t._expect(p.retry() and not p.has_unsaved() and _opened("nowait").code(0) == how, "lock: and writes it once it is free (%s)" % how)
+	var settings := _folder("nowait").path_join("settings.cfg")
+	var lock := FileLock.new(settings, 60000)
+	p.set_setting("fullscreen", true)
+	GameFiles._in_vain.clear()
+	var from := Time.get_ticks_msec()
+	p.set_code(0, "with locked settings")
+	var took := Time.get_ticks_msec() - from
+	t._expect(took < 100 and not p.has_unsaved(), "lock: locked settings add no wait to a save of the record (%d ms)" % took)
+	lock.free_it(settings)
 
 
 func _opened(name: String) -> Progress:

@@ -131,7 +131,7 @@ const MAX_LIST: int = 10000
 const MAX_NESTING: int = 2000  # lists inside each other that _write() follows; Python gives up somewhere too
 const RANKED_ENTRIES: int = 1000  # Counter entries one short_repr() call may put in order
 const MAX_HOST_DEPTH: int = 50  # containers inside each other handed to the host
-const MAX_ORDER_DEPTH: int = 500  # containers inside each other that < and > look into
+const MAX_ORDER_DEPTH: int = 100  # containers inside each other that < and > look into
 const BOX_KINDS: PackedStringArray = ["tuple", "dict", "set", "deque"]  # values that hold other values, besides lists
 ## Values visible_values() leaves out: names of code, not something the robot remembers.
 const CODE_KINDS: PackedStringArray = [
@@ -5110,6 +5110,13 @@ func _repeat_seq(seq: Variant, times: int) -> Variant:
 ## ==, without calling itself: a value can be deep inside others, or inside itself. Two different ones
 ## that hold themselves never end, so MAX_NESTING containers down the answer is False.
 static func _eq(a: Variant, b: Variant) -> bool:
+	# Numbers, strings and the like are done at once: in, count() and index() compare many of them.
+	if _is_num(a) and _is_num(b):
+		return _num(a) == _num(b)
+	if typeof(a) != typeof(b):
+		return false
+	if not (a is Array or a is Dictionary):
+		return a == b
 	var open: Array = []  # [items of a, items of b, next index] of the containers being compared
 	while true:
 		var inner: Array = []  # [items of a, items of b] to go into

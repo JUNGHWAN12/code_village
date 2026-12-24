@@ -9,14 +9,18 @@ const WAIT_MSEC: int = 50
 
 static var _in_vain: Dictionary = {}  # paths that were not to be had after all the tries
 
+## One try and no waiting, for work that comes back by itself later.
+static var hurried: bool = false
+
 
 ## Calls `attempt` until it returns true: it worked, or waiting makes no sense. The game stands still
 ## meanwhile, so a path that was waited for in vain gets only one try until it works again.
 static func patiently(path: String, attempt: Callable, tries: int = TRIES) -> void:
-	var left := 0 if _in_vain.has(path) else tries
+	var left := 0 if hurried or _in_vain.has(path) else tries
 	while not attempt.call():
 		if left <= 0:
-			_in_vain[path] = true
+			if not hurried:  # nothing was waited for
+				_in_vain[path] = true
 			return
 		left -= 1
 		OS.delay_msec(WAIT_MSEC)

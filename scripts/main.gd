@@ -14,6 +14,7 @@ const SMALLEST_WINDOW := Vector2i(1280, 720)
 const BASE_STEP_TIME: float = 0.5
 const REPLAY_PAUSE: float = 1.2
 const AUTOSAVE_SECONDS: float = 3.0  # after the last letter
+const RETRY_SECONDS: Array[float] = [3.0, 6.0, 12.0, 24.0]  # before each new try to write, then the last one again
 const DEV_SHEET_FOLDER := "res://build/sheet"
 ## Typed alone in the editor and run: opens every level, or turns the locks back on.
 const TEST_COMMANDS: Dictionary = {"#unlock": true, "#lock": false}
@@ -47,6 +48,8 @@ var _run_ops: int = 0  # CodeInterpreter.steps() of the current run, as of the l
 var _ref_steps: Dictionary = {}  # "level:map" -> commands the reference solution needs (-1: not scored)
 var _save_warned: bool = false  # since the last run or level began
 var _save_at: int = 0  # when to save what the player typed (msec), 0 = nothing new
+var _retry_at: int = 0  # when to try a failed write again (msec), 0 = nothing is waiting
+var _retries: int = 0  # tries that failed too
 var _code_lines: int = 0  # counting them takes long in a long program
 
 # What the program is doing now. The screen is told once per drawn frame (_process).
@@ -206,8 +209,20 @@ func _autosave() -> void:
 	_save_at = 0
 	if saves and not TEST_COMMANDS.keys().any(func(command: String) -> bool: return command.begins_with(typed)):
 		_save_code()
-		if progress.has_unsaved():  # try again in a while, also when nothing more is typed
-			_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
+
+
+## Whatever write of the record failed (code, stars, last level), it is tried until it is on the disk.
+func _retry_saving() -> void:
+	if not progress.has_unsaved():
+		_retry_at = 0
+		_retries = 0
+		return
+	var now := Time.get_ticks_msec()
+	if _retry_at != 0:
+		if now < _retry_at or progress.retry():
+			return
+		_retries += 1
+	_retry_at = now + int(RETRY_SECONDS[mini(_retries, RETRY_SECONDS.size() - 1)] * 1000.0)
 
 
 func _typed_command() -> String:
@@ -492,6 +507,7 @@ func _process(_delta: float) -> void:
 	_next_frame.emit()
 	if _save_at > 0 and Time.get_ticks_msec() >= _save_at:
 		_autosave()
+	_retry_saving()
 	if not _interpreting:
 		return
 	screen.values.show_values(_interp.visible_values())
