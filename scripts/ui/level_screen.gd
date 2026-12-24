@@ -57,6 +57,7 @@ var _lines: int = 0
 var _count: int = 0
 var _running: bool = false
 var _sheets: Array[PaperSheet] = []  # of these only one is open
+var _clicked_at := Vector2.INF  # the mouse went down here
 
 var _list := PaperButton.new("지도", "map", 21)
 var _title := Label.new()
@@ -164,6 +165,30 @@ func _on_sheet_closed(sheet: PaperSheet) -> void:
 		place = place.merge(sheet.beside.get_global_rect())
 	sheet_closed.emit(place)
 	if code.is_visible_in_tree() and not _sheets.any(func(other: PaperSheet) -> bool: return other.visible):
+		code.edit.grab_focus()
+
+
+## After a click on a button or on the speed the pupil can type on. A key leaves the focus on the button.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event.pressed:
+		_clicked_at = event.position
+		return
+	# The button has the focus since the press and does its work after this. That may move or hide it.
+	var clicked := get_viewport().gui_get_focus_owner()
+	if (clicked is BaseButton or clicked is Slider) and is_ancestor_of(clicked) and clicked.get_global_rect().has_point(_clicked_at) \
+			and not _sheets.any(func(sheet: PaperSheet) -> bool: return sheet.is_ancestor_of(clicked)):
+		_leave_button.call_deferred(clicked)
+	_clicked_at = Vector2.INF
+
+
+## Unless it has opened a sheet, or the result is still there, behind which nobody types.
+func _leave_button(button: Control) -> void:
+	if not code.is_visible_in_tree() or result.visible or values.all_sheet().visible:
+		return
+	var owner_now := get_viewport().gui_get_focus_owner()
+	if owner_now == null or owner_now == button:
 		code.edit.grab_focus()
 
 

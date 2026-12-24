@@ -15,6 +15,7 @@ var _title := Label.new()
 var _close := PaperButton.new("닫기")
 var _scroll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
+var _current: Button  # the row of the level opened last
 
 
 func _init() -> void:
@@ -44,19 +45,24 @@ func open(numbers: Array, progress: Progress) -> void:
 	for old in _rows.get_children():
 		_rows.remove_child(old)
 		old.queue_free()
-	var current: Button
+	_current = null
 	for index: int in numbers:
 		var row := Row.new(index, progress)
 		row.pressed.connect(_choose.bind(index))
 		_rows.add_child(row)
 		if index == progress.last_level():
-			current = row
+			_current = row
 	show()
 	_sheet.open()
 	_lay_out()
-	(current if current != null else _close).grab_focus()
-	if current != null:
-		_scroll.ensure_control_visible.call_deferred(current)
+	(_current if _current != null else _close).grab_focus()
+	_scroll_to_current.call_deferred()
+
+
+## The rows have their places only now. Opened again in the same frame, the list has other ones.
+func _scroll_to_current() -> void:
+	if _current != null:
+		_scroll.ensure_control_visible(_current)
 
 
 func close() -> void:

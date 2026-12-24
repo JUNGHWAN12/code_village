@@ -22,6 +22,7 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
 - Of all sheets (result, new-command card, book, one kind of cards, all values, level list) only one is open:
   `LevelScreen.share(sheet)` makes a new one take part, `close_sheets()` closes them. The code gets the focus back.
+  Also after a mouse click on a button of the screen (`LevelScreen._input`); after a key the button keeps it.
 - `press_guard.gd` (`PressGuard`, the last node of `Main`): the second press of a double-click and the repeats of a held
   Enter do nothing to what the first press has opened, closed or started. `test_sheets.gd` tests it with real events.
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out

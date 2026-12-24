@@ -12,6 +12,17 @@ const STEP_4 := 3
 const STEP_6 := 5
 const STEP_24 := 23
 
+
+## Collects the errors that the engine only writes to its log.
+class Errors:
+	extends Logger
+	var found: Array[String] = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool,
+			_error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		found.append(code + " " + rationale)
+
+
 var _main: Control
 var _screen: LevelScreen
 var _edit: CodeEdit
@@ -28,6 +39,9 @@ func run(t: SceneTree) -> void:
 	_wipe(ROOT)
 	await test_list_keeps_the_keys(t)
 	await test_list_gives_the_focus_back(t)
+	await test_list_opened_twice(t)
+	await test_focus_after_buttons(t)
+	await test_focus_after_keys(t)
 	await test_result_and_values(t)
 	await test_kind_and_book(t)
 	await test_one_sheet(t)
@@ -36,6 +50,7 @@ func run(t: SceneTree) -> void:
 	await test_double_click_on_openers(t)
 	await test_double_click_beside(t)
 	await test_double_click_on_cards(t)
+	await test_guard_forgets(t)
 	await test_held_enter_on_next(t)
 	await test_held_run_key(t)
 	await test_one_message(t)
@@ -254,6 +269,95 @@ func test_list_gives_the_focus_back(t: SceneTree) -> void:
 			_main.progress.set_code(STEP_24, Levels.ALL[STEP_24]["starter"])
 
 
+## All in one frame, so the first rows are gone when the list scrolls to them.
+func test_list_opened_twice(t: SceneTree) -> void:
+	await _start(t, "again", STEP_6)
+	var errors := Errors.new()
+	OS.add_logger(errors)
+	for i in 3:
+		_click(t, _screen._list)
+		_press(t, KEY_ESCAPE)
+	_click(t, _screen._list)
+	await t.process_frame
+	await t.process_frame
+	OS.remove_logger(errors)
+	t._expect(errors.found.is_empty(), "sheets: the list opened again at once logs no error %s" % [errors.found])
+	t._expect(_open_sheets() == ["list"] and _focus(t) == _row(STEP_6), "sheets: and has the focus on its row")
+
+
+# --- The focus after a button that opens nothing ---------------------------------
+
+
+## The mouse on it, then two letters.
+func _click_and_type(t: SceneTree, on: Variant, what: String) -> void:
+	_screen.code.text = "move()"
+	_click(t, on)
+	await t.process_frame
+	t._expect(_edit.has_focus(), "sheets: after a click on %s the code has the focus" % what)
+	_press(t, KEY_X)
+	_press(t, KEY_M)
+	t._expect(_screen.code.text == "move()xm", "sheets: and gets the letters -> %s" % _screen.code.text)
+
+
+func test_focus_after_buttons(t: SceneTree) -> void:
+	await _start(t, "buttons", STEP_6)
+	_click(t, _screen.cards._fold)
+	_click(t, _screen.cards._cards[0])
+	t._expect(_open_sheets() == ["kind"], "sheets: a kind before unfolding")
+	await _click_and_type(t, _screen.cards._fold, "unfold")
+	t._expect(not _screen.cards.folded, "sheets: unfolded")
+	for button: Button in [_screen.cards._fold, _screen._hint, _screen.request._back, _screen._mute, _screen._reset]:
+		await _click_and_type(t, button, "[%s]" % button.text)
+	await _click_and_type(t, _screen._speed, "the speed")
+	# The slider let go beside it.
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = _screen._speed.get_global_rect().get_center() + (Vector2.ZERO if down else Vector2(0, 60))
+		event.global_position = event.position
+		t.root.push_input(event, true)
+	await t.process_frame
+	t._expect(_edit.has_focus(), "sheets: the speed let go beside it")
+	# Beside a new-command card, which leaves the focus in the code, and beside a result.
+	_screen.book.open_card(STEP_6)
+	await _click_and_type(t, _screen._hint, "[힌트] beside a card")
+	t._expect(_open_sheets() == ["card"], "sheets: the card stays")
+	await _start(t, "buttons_result", STEP_1, _many_values())
+	_click(t, _screen._fast)
+	await _until_done(t)
+	_click(t, _screen._hint)
+	await t.process_frame
+	t._expect(_open_sheets().is_empty() and _edit.has_focus(), "sheets: [힌트] beside a result gives the focus to the code")
+	# What has opened a sheet, or lies on one, keeps it.
+	_click(t, _screen.cards._book)
+	_click(t, _screen.book._page.replay_button())
+	await t.process_frame
+	t._expect(_open_sheets() == ["book"] and _screen.book.is_ancestor_of(_focus(t)), "sheets: a click in the book leaves the focus there")
+	_click(t, _screen.cards._book)
+	_click(t, _screen._fast)
+	await _until_done(t)
+	_click(t, _screen.values._button)
+	await t.process_frame
+	t._expect(_open_sheets() == ["result"] and not _edit.has_focus(), "sheets: no typing behind a result")
+
+
+func test_focus_after_keys(t: SceneTree) -> void:
+	await _start(t, "tabs", STEP_6)
+	for button: Button in [_screen.cards._fold, _screen._hint, _screen._mute]:
+		for key: Key in [KEY_ENTER, KEY_SPACE]:
+			_edit.grab_focus()
+			_click(t, _edit)
+			button.grab_focus()
+			_press(t, key)
+			await t.process_frame
+			t._expect(button.has_focus(), "sheets: [%s] keeps the focus after %s" % [button.text, OS.get_keycode_string(key)])
+	_screen._hint.grab_focus()
+	_press(t, KEY_TAB)
+	await t.process_frame
+	t._expect(_focus(t) == _screen._mute, "sheets: Tab goes on from there")
+
+
 # --- One sheet at a time --------------------------------------------------------
 
 
@@ -426,6 +530,17 @@ func test_double_click_on_cards(t: SceneTree) -> void:
 		await _double_click(t, _screen.cards._cards[0])
 		t._expect(_screen.code.text.count("move()") == _solution(STEP_1).count("move()") + 2,
 				"sheets: a double-click on a command puts in two (%s)" % sheet)
+
+
+## With the keyboard alone there is no first mouse press to remember anything for.
+func test_guard_forgets(t: SceneTree) -> void:
+	await _start(t, "forgets", STEP_1, _solution(STEP_1))
+	_click(t, _edit)
+	for i in 6:
+		_press(t, KEY_F7)
+		await _until_done(t)
+		_press(t, KEY_ESCAPE)
+	t._expect(_runs() == 6 and _main._presses._uncovered.is_empty(), "sheets: Esc and F7 in turn leave nothing behind -> %d" % _main._presses._uncovered.size())
 
 
 func test_held_enter_on_next(t: SceneTree) -> void:
