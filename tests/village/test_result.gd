@@ -12,6 +12,7 @@ func run(t: SceneTree) -> void:
 	await test_star_rows_and_words(t)
 	await test_buttons_and_signals(t)
 	await test_held_enter_guard(t)
+	await test_focus_trap_and_mouse_zones(t)
 	await test_layout_windows_and_style(t)
 	t.root.size = window
 	await t.process_frame
@@ -28,14 +29,28 @@ func _key(t: SceneTree, keycode: Key, pressed: bool, echo: bool = false, ctrl: b
 	t.root.push_input(event)
 
 
-func _click(t: SceneTree, at: Vector2) -> void:
+func _click(t: SceneTree, at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	for down: bool in [true, false]:
 		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_index = button
+		click.factor = 1.0
 		click.pressed = down
 		click.position = at
 		click.global_position = at
 		t.root.push_input(click, true)
+
+
+func _key_tap(t: SceneTree, keycode: Key, shift: bool = false, ctrl: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.shift_pressed = shift
+	event.ctrl_pressed = ctrl
+	event.pressed = true
+	t.root.push_input(event)
+	event = event.duplicate()
+	event.pressed = false
+	t.root.push_input(event)
 
 
 func _result(index: int, goals: Array[Dictionary], mask: int, lines: int, count: int,
@@ -219,6 +234,96 @@ func test_held_enter_guard(t: SceneTree) -> void:
 	card.free()
 
 
+func test_focus_trap_and_mouse_zones(t: SceneTree) -> void:
+	var screen := LevelScreen.new()
+	t.root.add_child(screen)
+	await t.process_frame
+	var goals := Levels.star_goals(Levels.ALL[2], 0, 10)
+	screen.show_level(2, goals, 7)
+	screen.code.text = "move()\n".repeat(25)
+	screen.request.say("부탁 해결", Dialogue.for_level(2)["success"], "happy")
+	await t.process_frame
+
+	# Shared RunButton class for both the screen's run button and the card's next button.
+	t._expect(screen._run is RunButton and screen.result._next is RunButton, "run_button: one shared RunButton class")
+
+	# Finding 2: Tab, Shift+Tab and arrows stay inside the open card (with next button).
+	screen.result.open_result(_result(2, goals, 7, 10, 10, [], 5, false))
+	var btns := screen.result.visible_buttons()
+	var left_card := false
+	for tap: Array in [
+		[KEY_TAB, false], [KEY_TAB, false], [KEY_TAB, false],
+		[KEY_TAB, true], [KEY_BACKTAB, true],
+		[KEY_RIGHT, false], [KEY_DOWN, false], [KEY_LEFT, false], [KEY_UP, false],
+	]:
+		_key_tap(t, tap[0], tap[1])
+		var owner := t.root.gui_get_focus_owner()
+		if not owner in btns:
+			left_card = true
+	t._expect(not left_card, "focus: Tab, Shift+Tab and arrows stay among card buttons (with next)")
+
+	# Finding 2: without next button, nothing takes focus on open and Enter does not reset; Tab cycles inside card.
+	var again_count := [0]
+	screen.result.again_pressed.connect(func() -> void: again_count[0] += 1)
+	screen.result.open_result(_result(23, Levels.star_goals(Levels.ALL[23], 0, 0), 7, 8, 60, [], -1, false))
+	t._expect(t.root.gui_get_focus_owner() == null, "focus: no button focused on open without next")
+	await t.create_timer(0.65).timeout
+	_key_tap(t, KEY_ENTER)
+	t._expect(screen.result.visible and again_count[0] == 0, "focus: Enter without focus does not reset")
+	var btns_no_next := screen.result.visible_buttons()
+	_key_tap(t, KEY_TAB)
+	t._expect(t.root.gui_get_focus_owner() == btns_no_next[0], "focus: first Tab focuses first card button")
+	_key_tap(t, KEY_TAB)
+	t._expect(t.root.gui_get_focus_owner() == btns_no_next[1], "focus: second Tab focuses second card button")
+	_key_tap(t, KEY_TAB)
+	t._expect(t.root.gui_get_focus_owner() == btns_no_next[0], "focus: Tab wraps back inside card")
+	_key_tap(t, KEY_LEFT)
+	t._expect(t.root.gui_get_focus_owner() == btns_no_next[1], "focus: Left wraps back inside card")
+
+	# Finding 3: wheel, right and middle buttons do not close the card; wheel still scrolls editor.
+	screen.result.open_result(_result(2, goals, 7, 10, 10, [], 5, false))
+	screen.code.edit.scroll_vertical = 0.0
+	await t.process_frame
+	var ed_center := screen.code.edit.get_global_rect().get_center()
+	var scroll_before := screen.code.edit.scroll_vertical
+	_click(t, ed_center, MOUSE_BUTTON_WHEEL_DOWN)
+	await t.process_frame
+	t._expect(screen.result.visible and screen.code.edit.scroll_vertical > scroll_before,
+			"mouse: wheel scrolls editor while card stays open (%.1f -> %.1f)" % [scroll_before, screen.code.edit.scroll_vertical])
+	_click(t, ed_center, MOUSE_BUTTON_WHEEL_UP)
+	var village_spot := screen.stage.area.position + Vector2(20, 20)
+	for mb: MouseButton in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+		_click(t, village_spot, mb)
+	t._expect(screen.result.visible, "mouse: right, middle and wheel do not close card")
+
+	# Finding 6: left click on request [부탁 보기] and values [실행 기록] reaches them and card stays open.
+	screen.values.show_values({"scope": "", "values": [{"name": "n", "value": 1}]})
+	await t.process_frame
+	var back_btn: Button = screen.request._back
+	_click(t, back_btn.get_global_rect().get_center())
+	t._expect(screen.result.visible and screen.request.tag_text() == "", "mouse: request [부탁 보기] works and card stays")
+	var log_btn: Button = screen.values._button
+	var hist_before: bool = screen.values.shows_log()
+	_click(t, log_btn.get_global_rect().get_center())
+	t._expect(screen.result.visible and screen.values.shows_log() != hist_before, "mouse: values [실행 기록] works and card stays")
+
+	# Finding 6: left click on left half closes card without emitting again_pressed and reaches the pressed control.
+	again_count[0] = 0
+	var hint_fired := [0]
+	screen.hint_pressed.connect(func() -> void: hint_fired[0] += 1)
+	_click(t, screen._hint.get_global_rect().get_center())
+	t._expect(not screen.result.visible and again_count[0] == 0 and hint_fired[0] == 1,
+			"mouse: left-half click closes card without reset and reaches [힌트]")
+
+	# Finding 6: left click on village closes card and emits again_pressed.
+	screen.result.open_result(_result(2, goals, 7, 10, 10, [], 5, false))
+	_click(t, screen.stage.area.position + Vector2(20, 20))
+	t._expect(not screen.result.visible and again_count[0] == 1, "mouse: village click closes card and emits again_pressed")
+
+	screen.queue_free()
+	await t.process_frame
+
+
 func test_layout_windows_and_style(t: SceneTree) -> void:
 	var screen := LevelScreen.new()
 	t.root.add_child(screen)
@@ -252,9 +357,57 @@ func test_layout_windows_and_style(t: SceneTree) -> void:
 					if br.grow(-0.5).intersects(other.get_global_rect()):
 						bad.append("%s overlaps %s" % [buttons[i].text, other.text])
 			t._expect(bad.is_empty(), "layout %s mask %d: buttons clean %s" % [window, case[0], bad])
-			t._expect(screen.result.smallest_font_size() >= 16, "style: no font under 16 px (%d)" % screen.result.smallest_font_size())
+			# Finding 8: inspect the real visible controls of the open card (font sizes, contrast, content height).
+			var small_fonts: Array = []
+			var low_contrast: Array = []
+			var clipped: Array = []
+			for child: Control in screen.result.find_children("*", "Control", true, false):
+				if not child.is_visible_in_tree():
+					continue
+				if child is Label:
+					var fs := child.get_theme_font_size("font_size")
+					if fs < 16:
+						small_fonts.append("%s:%d" % [child.text, fs])
+					var col := child.get_theme_color("font_color")
+					if Paper.contrast(col, Paper.PAPER) < 4.5:
+						low_contrast.append("%s:%.1f" % [child.text, Paper.contrast(col, Paper.PAPER)])
+				elif child is RichTextLabel:
+					for key in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+						var fs := child.get_theme_font_size(key)
+						if fs < 16:
+							small_fonts.append("rich/%s:%d" % [key, fs])
+					var col := child.get_theme_color("default_color")
+					if Paper.contrast(col, Paper.PAPER) < 4.5:
+						low_contrast.append("rich:%.1f" % Paper.contrast(col, Paper.PAPER))
+					if child.size.y < child.get_content_height():
+						clipped.append("rich %.0f < %d" % [child.size.y, child.get_content_height()])
+				elif child is Button:
+					var fs := child.get_theme_font_size("font_size")
+					if fs < 16:
+						small_fonts.append("btn/%s:%d" % [child.text, fs])
+					if not child is RunButton:
+						var col := child.get_theme_color("font_color")
+						if Paper.contrast(col, Paper.PAPER) < 4.5:
+							low_contrast.append("btn/%s:%.1f" % [child.text, Paper.contrast(col, Paper.PAPER)])
+			t._expect(small_fonts.is_empty(), "style %s mask %d: real control fonts >= 16 %s" % [window, case[0], small_fonts])
+			t._expect(low_contrast.is_empty(), "style %s mask %d: real control contrast >= 4.5 %s" % [window, case[0], low_contrast])
+			t._expect(clipped.is_empty(), "style %s mask %d: text fits box %s" % [window, case[0], clipped])
 
-	# Contrast of every text color used on the card against paper.
+	# Also verify text fits its box across all 46 levels with all missed-star tips.
+	t.root.size = Vector2i(1600, 900)
+	await t.process_frame
+	var clipped_levels: Array = []
+	for i in Levels.ALL.size():
+		var g := Levels.star_goals(Levels.ALL[i], 0, 10)
+		var tips := _tips_for(i, g, 1)
+		screen.result.open_result(_result(i, g, 1, 99, 99, tips, -1, false))
+		await t.process_frame
+		if screen.result._words.size.y < screen.result._words.get_content_height():
+			clipped_levels.append("%d (%.0f < %d)" % [Levels.number(i), screen.result._words.size.y, screen.result._words.get_content_height()])
+	t._expect(clipped_levels.is_empty(), "style: all 46 levels fit dialogue box %s" % [clipped_levels])
+
+	# Custom-drawn star row font sizes and colors.
+	t._expect(ResultCard.STAR_FONT >= 16 and ResultCard.COUNT_FONT >= 16, "style: star row fonts >= 16")
 	for color: Color in [Paper.INK, Paper.SOFT, Paper.CORAL]:
 		t._expect(Paper.contrast(color, Paper.PAPER) >= 4.5, "contrast: %s on paper %.1f" % [color.to_html(false), Paper.contrast(color, Paper.PAPER)])
 

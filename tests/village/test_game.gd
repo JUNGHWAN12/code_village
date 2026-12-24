@@ -67,6 +67,7 @@ func run(t: SceneTree) -> void:
 	await test_result_card(t)
 	await test_result_card_cancelled_in_celebration(t)
 	await test_result_card_held_enter(t)
+	await test_result_card_focus_and_hotkeys(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -964,10 +965,10 @@ func test_dev_flags(t: SceneTree) -> void:
 	t._expect(not out[0].contains("ObjectDB instances"), "game: nothing is left over when it closes")
 
 
-func _click(t: SceneTree, at: Vector2) -> void:
+func _click(t: SceneTree, at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	for down: bool in [true, false]:
 		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_index = button
 		click.pressed = down
 		click.position = at
 		click.global_position = at
@@ -1125,3 +1126,81 @@ func test_result_card_held_enter(t: SceneTree) -> void:
 	t.root.push_input(up)
 	_press(t, KEY_ENTER)
 	t._expect(_main._level_index == STEP_6 and not _main.screen.result.visible, "result: fresh Enter after release advances to level 6")
+
+
+func test_result_card_focus_and_hotkeys(t: SceneTree) -> void:
+	await _start(t, "focus_hotkeys")
+	var sol_3: String = Levels.ALL[STEP_3]["solution"]
+	await _open(t, STEP_3, sol_3)
+	var edit: CodeEdit = _main.screen.code.edit
+	var card: ResultCard = _main.screen.result
+
+	# Finding 1: focus goes to the code editor after Esc, [다시 하기], village click, and [▶ 다음 레벨].
+	await _main.start_run(false, true)
+	_press(t, KEY_ESCAPE)
+	t._expect(not card.visible and edit.has_focus(), "result: Esc returns focus to code editor")
+
+	await _main.start_run(false, true)
+	card.press_again()
+	t._expect(not card.visible and edit.has_focus(), "result: [다시 하기] returns focus to code editor")
+
+	await _main.start_run(false, true)
+	_click(t, _main.screen.stage.area.position + Vector2(20, 20))
+	t._expect(not card.visible and edit.has_focus(), "result: village click returns focus to code editor")
+
+	await _main.start_run(false, true)
+	card.press_next()
+	t._expect(_main._level_index == STEP_6 and edit.has_focus(), "result: [▶ 다음 레벨] focuses code editor")
+
+	# Finding 6: left half closes card without resetting board and reaches target; request/values keep card open.
+	await _open(t, STEP_24, Levels.ALL[STEP_24]["solution"])
+	await _main.start_run(false, true)
+	_click(t, _main.screen.request._back.get_global_rect().get_center())
+	t._expect(card.visible and _main.screen.request.tag_text() == "", "result: [부탁 보기] works and card stays")
+	var hist_before: bool = _main.screen.values.shows_log()
+	_click(t, _main.screen.values._button.get_global_rect().get_center())
+	t._expect(card.visible and _main.screen.values.shows_log() != hist_before, "result: [실행 기록] works and card stays")
+	_click(t, _main.screen._hint.get_global_rect().get_center())
+	t._expect(not card.visible and _robot().cell == Vector2(_main._world.goal) and _main.screen.request.tag_text().begins_with("힌트"),
+			"result: left-half click closes card without reset and reaches [힌트]")
+
+	# Finding 3: right, middle and wheel buttons do not close the card.
+	await _main.start_run(false, true)
+	for mb: MouseButton in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_WHEEL_DOWN]:
+		_click(t, _main.screen.stage.area.position + Vector2(20, 20), mb)
+	t._expect(card.visible, "result: right, middle and wheel clicks leave card open")
+
+	# Finding 5: F5, F6, F7, Ctrl+Enter respect 0.6 s guard and echo, then close card and start a run.
+	for case: Array in [[KEY_F5, false], [KEY_F6, false], [KEY_F7, false], [KEY_ENTER, true]]:
+		await _open(t, STEP_3, sol_3)
+		await _main.start_run(false, true)
+		t._expect(card.visible, "hotkey %s: card open" % OS.get_keycode_string(case[0]))
+		# Within 0.6 s guard: ignored.
+		_press(t, case[0], case[1])
+		t._expect(card.visible and not _main._running, "hotkey %s: blocked during 0.6 s guard" % OS.get_keycode_string(case[0]))
+		await t.create_timer(0.65).timeout
+		# Echo event even after 0.6 s: ignored.
+		var echo := InputEventKey.new()
+		echo.keycode = case[0]
+		echo.physical_keycode = case[0]
+		echo.ctrl_pressed = case[1]
+		echo.pressed = true
+		echo.echo = true
+		t.root.push_input(echo)
+		t._expect(card.visible and not _main._running, "hotkey %s: echo ignored after 0.6 s" % OS.get_keycode_string(case[0]))
+		var release := echo.duplicate()
+		release.pressed = false
+		release.echo = false
+		t.root.push_input(release)
+		# Fresh press after 0.6 s: closes card and runs.
+		var runs_before := _log().count("실행!") + _log().count("한 단계씩")
+		_press(t, case[0], case[1])
+		if case[0] == KEY_F7:
+			await _until_done(t)
+			t._expect(_log().count("실행!") + _log().count("한 단계씩") == runs_before + 1,
+					"hotkey F7: closes card and runs fast")
+		else:
+			t._expect(not card.visible and _main._running and _main._step_mode == (case[0] == KEY_F6),
+					"hotkey %s: closes card and starts run" % OS.get_keycode_string(case[0]))
+			_press(t, KEY_ESCAPE)
+			await _until_done(t)

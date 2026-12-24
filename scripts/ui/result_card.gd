@@ -22,13 +22,14 @@ const VILLAGER_TOP := 190.0
 const FACE_SIZE := Vector2(96, 100)
 const NAME_SIZE := 16
 const BODY_SIZE := 17
-const BODY_LINE := 26.0
+const BODY_LINE := 27.0
 const BUTTON_SIZE := 18
 const AGAIN_WIDTH := 124.0
 const LIST_WIDTH := 96.0
 const BUTTON_HEIGHT := 52.0
 const NEXT_SIZE := Vector2(178, 64)
-const ENTER_WAIT := 0.6  # seconds after opening during which Enter is ignored
+const NEXT_FONT := 21
+const ENTER_WAIT := 0.6  # seconds after opening during which Enter and run hotkeys are ignored
 const SCREEN_MARGIN := 12.0
 
 var next_index: int = -1
@@ -41,7 +42,7 @@ var _count: int = 0
 var _face: String = ""
 var _texture: Texture2D
 var _picked: bool = false  # closed by choosing an action or by the game, not dismissed to replay
-var _enter_at: int = 0
+var _guard_left: float = 0.0
 var _enter_down: bool = false  # tracked while hidden too, so a held Enter from starting the run is caught
 var _wait_release: bool = false
 
@@ -51,7 +52,7 @@ var _speaker := Label.new()
 var _words := Paper.label(BODY_SIZE)
 var _again := PaperButton.new("다시 하기", "back", 18)
 var _list := PaperButton.new("지도", "map", 20)
-var _next := NextButton.new("다음 레벨")
+var _next := RunButton.new("다음 레벨", NEXT_FONT)
 
 
 func _init() -> void:
@@ -77,6 +78,7 @@ func _init() -> void:
 	_next.pressed.connect(_on_next_pressed)
 	for part: Control in [_title, _stars, _speaker, _words, _again, _list, _next]:
 		add_child(part)
+	set_process(false)
 
 
 ## Next level after `index` in play order among `levels`, or -1 when there is none.
@@ -121,15 +123,18 @@ func open_result(result: Dictionary) -> void:
 	var body := "\n".join(parts)
 	var text_left := PAD_X + FACE_SIZE.x + 14.0 if _texture != null else PAD_X
 	var text_width := WIDTH - PAD_X - text_left
+	_words.size.x = text_width
 	_words.text = Paper.rich(body, text_width, BODY_SIZE)
 	var line_count := Paper.line_count(body, text_width, BODY_SIZE) if body != "" else 0
 
 	_next.visible = next_index >= 0
-	_lay_out(text_left, text_width, line_count)
+	_wire_focus()
+	_lay_out(text_left, text_width, line_count, body != "")
 
-	_enter_at = Time.get_ticks_msec() + int(ENTER_WAIT * 1000.0)
+	_guard_left = ENTER_WAIT
 	_wait_release = _enter_down or Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
 	open()
+	set_process(true)
 	if _next.visible:
 		_next.grab_focus()
 	else:
@@ -153,6 +158,20 @@ func star_rows() -> Array:
 				now = "지금 %d번" % _count
 		out.append([Levels.star_text(_goals[i]), now, won])
 	return out
+
+
+## True while the 0.6 s post-open guard is still active (blocks Enter and run hotkeys).
+func guarding() -> bool:
+	return visible and _guard_left > 0.0
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		set_process(false)
+		return
+	_guard_left = maxf(0.0, _guard_left - delta)
+	if _guard_left <= 0.0:
+		set_process(false)
 
 
 ## Closes the card silently (e.g. when a new level opens or a new run starts), without resetting.
@@ -221,15 +240,20 @@ func visible_buttons() -> Array[Button]:
 	return out
 
 
-func smallest_font_size() -> int:
-	var low := mini(TITLE_SIZE, mini(STAR_FONT, mini(COUNT_FONT, mini(NAME_SIZE, mini(BODY_SIZE, BUTTON_SIZE)))))
-	low = mini(low, NextButton.TEXT_SIZE)
-	for item in ["normal_font_size", "bold_font_size", "mono_font_size"]:
-		low = mini(low, _words.get_theme_font_size(item))
-	return low
+# --- Input and focus ------------------------------------------------------------
 
 
-# --- Input ----------------------------------------------------------------------
+func _wire_focus() -> void:
+	var buttons := visible_buttons()
+	for i in buttons.size():
+		var prev_path := buttons[i].get_path_to(buttons[(i - 1 + buttons.size()) % buttons.size()])
+		var next_path := buttons[i].get_path_to(buttons[(i + 1) % buttons.size()])
+		buttons[i].focus_previous = prev_path
+		buttons[i].focus_neighbor_left = prev_path
+		buttons[i].focus_neighbor_top = prev_path
+		buttons[i].focus_next = next_path
+		buttons[i].focus_neighbor_right = next_path
+		buttons[i].focus_neighbor_bottom = next_path
 
 
 func _notification(what: int) -> void:
@@ -246,8 +270,22 @@ func _input(event: InputEvent) -> void:
 			_enter_down = true
 	if not is_visible_in_tree():
 		return
+
+	# Keep keyboard focus cycling strictly within the open card's visible buttons.
+	var step := _focus_step(event)
+	if step != 0:
+		_cycle_focus(step)
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("ui_accept", true):
-		var blocked := event.is_echo() or _wait_release or Time.get_ticks_msec() < _enter_at
+		var is_ctrl_enter: bool = event is InputEventKey and event.ctrl_pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER]
+		if is_ctrl_enter:
+			# Guarded or held Ctrl+Enter does nothing; a fresh Ctrl+Enter after 0.6 s reaches main._input.
+			if event.is_echo() or _wait_release or guarding():
+				get_viewport().set_input_as_handled()
+			return
+		var blocked := event.is_echo() or _wait_release or guarding()
 		if event is InputEventKey and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
 			blocked = true
 		if blocked:
@@ -256,16 +294,56 @@ func _input(event: InputEvent) -> void:
 		if _next.visible and _next.has_focus():
 			get_viewport().set_input_as_handled()
 			_on_next_pressed()
-		return
-	if event is InputEventMouseButton and event.pressed:
-		var at: Vector2 = make_input_local(event).position
-		if not Rect2(Vector2.ZERO, size).has_point(at):
-			close()
-			# Swallow clicks on the village side so dismissing the card never triggers the villager.
-			if get_parent() is LevelScreen and event.position.x >= LevelScreen.FOLD_LINE:
-				get_viewport().set_input_as_handled()
 			return
+		var focused := get_viewport().gui_get_focus_owner()
+		if not focused in visible_buttons():
+			get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventMouseButton:
+		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		var at: Vector2 = make_input_local(event).position
+		if Rect2(Vector2.ZERO, size).has_point(at):
+			return
+		if get_parent() is LevelScreen:
+			var screen := get_parent() as LevelScreen
+			var pos: Vector2 = screen.make_input_local(event).position
+			if pos.x < LevelScreen.FOLD_LINE:
+				dismiss()
+			elif pos.y >= screen.stage.area.position.y and pos.y < screen.values.position.y:
+				close()
+				get_viewport().set_input_as_handled()
+		else:
+			close()
+		return
+
 	super(event)
+
+
+static func _focus_step(event: InputEvent) -> int:
+	if not (event is InputEventKey and event.pressed):
+		return 0
+	var key := event as InputEventKey
+	if key.keycode == KEY_BACKTAB or (key.keycode == KEY_TAB and key.shift_pressed):
+		return -1
+	if key.keycode == KEY_TAB:
+		return 1
+	if key.keycode in [KEY_LEFT, KEY_UP]:
+		return -1
+	if key.keycode in [KEY_RIGHT, KEY_DOWN]:
+		return 1
+	return 0
+
+
+func _cycle_focus(step: int) -> void:
+	var buttons := visible_buttons()
+	var owner := get_viewport().gui_get_focus_owner()
+	var at := buttons.find(owner)
+	if at < 0:
+		buttons[0 if step > 0 else buttons.size() - 1].grab_focus()
+	else:
+		buttons[posmod(at + step, buttons.size())].grab_focus()
 
 
 func _on_list_pressed() -> void:
@@ -281,10 +359,12 @@ func _on_next_pressed() -> void:
 # --- Layout and drawing ---------------------------------------------------------
 
 
-func _lay_out(text_left: float, text_width: float, line_count: int) -> void:
+func _lay_out(text_left: float, text_width: float, line_count: int, has_body: bool) -> void:
 	var dialogue_top := VILLAGER_TOP + 26.0
-	var body_h := line_count * BODY_LINE
-	var villager_bottom := maxf(VILLAGER_TOP + (FACE_SIZE.y + 4.0 if _texture != null else 0.0), dialogue_top + body_h)
+	var content_h := float(_words.get_content_height()) if has_body else 0.0
+	var body_h := maxf(line_count * BODY_LINE, content_h)
+	var words_h := maxf(BODY_LINE, ceilf(body_h) + 2.0)
+	var villager_bottom := maxf(VILLAGER_TOP + (FACE_SIZE.y + 4.0 if _texture != null else 0.0), dialogue_top + words_h)
 	var buttons_top := maxf(HEIGHT - PAD_BOTTOM - NEXT_SIZE.y, villager_bottom + 18.0)
 	var card_h := buttons_top + NEXT_SIZE.y + PAD_BOTTOM
 
@@ -296,7 +376,7 @@ func _lay_out(text_left: float, text_width: float, line_count: int) -> void:
 	_speaker.position = Vector2(text_left, VILLAGER_TOP)
 	_speaker.size = Vector2(text_width, 22)
 	_words.position = Vector2(text_left, dialogue_top)
-	_words.size = Vector2(text_width, maxf(BODY_LINE, body_h + 4.0))
+	_words.size = Vector2(text_width, words_h)
 
 	var side_y := buttons_top + (NEXT_SIZE.y - BUTTON_HEIGHT) / 2.0
 	_again.position = Vector2(PAD_X, side_y)
@@ -338,68 +418,3 @@ func _draw_stars() -> void:
 		if row[1] != "":
 			var color := Paper.SOFT if row[2] else Paper.CORAL
 			_stars.draw_string(bold, Vector2(0, baseline), row[1], HORIZONTAL_ALIGNMENT_RIGHT, _stars.size.x, COUNT_FONT, color)
-
-
-## Same 3D toy look as the run button, stretched cleanly across its flat middle to fit "다음 레벨".
-class NextButton:
-	extends Button
-
-	const PICTURE := "button_run"
-	const RUN_CELL := 84.0
-	const TEXT_SIZE := 21
-	const CUT_LEFT := 120.0
-	const CUT_RIGHT := 263.0
-
-	var _ring := StyleBoxFlat.new()
-
-	func _init(text_: String = "") -> void:
-		text = text_
-		flat = true
-		_ring.draw_center = false
-		_ring.border_color = Paper.TEAL
-		_ring.set_border_width_all(2)
-		_ring.set_corner_radius_all(18)
-		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-			add_theme_stylebox_override(state, StyleBoxEmpty.new())
-		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color", "font_focus_color"]:
-			add_theme_color_override(state, Color.TRANSPARENT)
-		add_theme_font_size_override("font_size", TEXT_SIZE)
-
-	func _draw() -> void:
-		var info := Sprites.info(PICTURE)
-		var scale_: float = RUN_CELL / info["cell"]
-		var box: Rect2 = info["box"]
-		var origin := Vector2(0.0, 2.0) - box.position * scale_
-		var tint := Color.WHITE
-		if disabled:
-			tint = Color(1, 1, 1, 0.4)
-		elif get_draw_mode() == DRAW_PRESSED:
-			tint = Color(0.9, 0.93, 0.93)
-			origin.y += 2.0
-		elif is_hovered():
-			tint = Color(1.07, 1.07, 1.07)
-		var tex := Sprites.kept(PICTURE)
-		var extra := maxf(0.0, size.x - box.size.x * scale_)
-		var src_w: float = info["w"]
-		var src_h: float = info["h"]
-		var h := src_h * scale_
-		var left_w := CUT_LEFT * scale_
-		var mid_w := (CUT_RIGHT - CUT_LEFT) * scale_ + extra
-		var right_w := (src_w - CUT_RIGHT) * scale_
-		draw_texture_rect_region(tex, Rect2(origin.x, origin.y, left_w, h), Rect2(0.0, 0.0, CUT_LEFT, src_h), tint)
-		draw_texture_rect_region(tex, Rect2(origin.x + left_w, origin.y, mid_w, h), Rect2(CUT_LEFT, 0.0, CUT_RIGHT - CUT_LEFT, src_h), tint)
-		draw_texture_rect_region(tex, Rect2(origin.x + left_w + mid_w, origin.y, right_w, h), Rect2(CUT_RIGHT, 0.0, src_w - CUT_RIGHT, src_h), tint)
-		if has_focus():
-			draw_style_box(_ring, Rect2(Vector2(-4, -2), size + Vector2(8, 10)))
-		var font := Paper.font("title")
-		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x
-		var icon_size := 22
-		var gap := 7.0
-		var center := Vector2(size.x / 2.0, origin.y + info["foot"].y * scale_)
-		var at := center + Vector2(-(wide + icon_size + gap) / 2.0, 0.0)
-		var ink := Color(Paper.INK, 0.75) if disabled else Color.WHITE
-		draw_texture_rect(PaperButton.drawing("play", icon_size), Rect2(at + Vector2(0, -icon_size / 2.0), Vector2(icon_size, icon_size)), false, ink)
-		var line := at + Vector2(icon_size + gap, (font.get_ascent(TEXT_SIZE) - font.get_descent(TEXT_SIZE)) / 2.0)
-		if not disabled:
-			draw_string(font, line + Vector2(0, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, Color(0, 0.27, 0.26, 0.55))
-		draw_string(font, line, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, ink)

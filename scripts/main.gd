@@ -394,9 +394,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 		screen.set_stars(goals, progress.star_mask(_level_index))
 		var words := String(Dialogue.for_level(_level_index).get("success", ""))
 		screen.request.say("부탁 해결", words, "happy")
-		if _fast:
-			screen.stage.robot(0).show_face("happy")
-		else:
+		if not _fast:
 			await screen.stage.robot(0).celebrate()
 		if _leaving or _stop_requested or _run_id != run_id:
 			return {}
@@ -861,11 +859,13 @@ func _on_result_again() -> void:
 	screen.code.clear_marks()
 	screen.values.clear()
 	_reset_board()
+	screen.code.edit.grab_focus()
 
 
 func _on_result_next() -> void:
 	if screen.result.next_index >= 0:
 		open_level(screen.result.next_index)
+		screen.code.edit.grab_focus()
 
 
 func _on_mute_pressed() -> void:
@@ -875,12 +875,20 @@ func _on_mute_pressed() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo) or _list.visible or screen.result.visible:
+	if not (event is InputEventKey and event.pressed and not event.echo) or _list.visible:
 		return
 	var key := event as InputEventKey
+	var is_run := key.keycode in [KEY_F5, KEY_F6, KEY_F7] or (key.keycode in [KEY_ENTER, KEY_KP_ENTER] and key.ctrl_pressed)
+	if screen.result.visible:
+		if not is_run:
+			return
+		if screen.result.guarding():
+			get_viewport().set_input_as_handled()
+			return
+		screen.code.edit.grab_focus()
 	if key.keycode == KEY_F7:
 		_on_fast_pressed()
-	elif key.keycode == KEY_F5 or (key.keycode == KEY_ENTER and key.ctrl_pressed):
+	elif key.keycode == KEY_F5 or (key.keycode in [KEY_ENTER, KEY_KP_ENTER] and key.ctrl_pressed):
 		_on_run_pressed()
 	elif key.keycode == KEY_F6:
 		_on_step_pressed()

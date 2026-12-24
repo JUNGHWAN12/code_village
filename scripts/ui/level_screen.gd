@@ -29,7 +29,6 @@ const CARDS_TOP_FOLDED := 712.0
 const FOOT_TOP := 776.0
 const FOLD_LINE := 643.0
 const VILLAGE := Rect2(672, 206, 905, 560)
-const RUN_CELL := 84.0  # scale of the picture of the run button
 const HINT_PAPER := Color("#FBE59A")
 const SLOWEST := 0.5
 const FASTEST := 10.0
@@ -331,49 +330,6 @@ func _draw_speed() -> void:
 
 
 # --- Parts ----------------------------------------------------------------------
-
-
-## The one button that looks like a toy.
-class RunButton:
-	extends Button
-
-	const PICTURE := "button_run"
-	const TEXT_SIZE := 23
-
-	func _init() -> void:
-		flat = true
-		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-			add_theme_stylebox_override(state, StyleBoxEmpty.new())
-		# The words are drawn here, on the picture.
-		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color", "font_focus_color"]:
-			add_theme_color_override(state, Color.TRANSPARENT)
-		add_theme_font_size_override("font_size", TEXT_SIZE)
-
-	func _draw() -> void:
-		var info := Sprites.info(PICTURE)
-		var scale_: float = RUN_CELL / info["cell"]
-		var box: Rect2 = info["box"]
-		var foot: Vector2 = Vector2(0, 2) + (info["foot"] - box.position) * scale_
-		var tint := Color.WHITE
-		if disabled:
-			tint = Color(1, 1, 1, 0.4)
-		elif get_draw_mode() == DRAW_PRESSED:
-			tint = Color(0.9, 0.93, 0.93)
-			foot.y += 2
-		elif is_hovered():
-			tint = Color(1.07, 1.07, 1.07)
-		draw_texture_rect(Sprites.kept(PICTURE), Sprites.rect(PICTURE, foot, RUN_CELL), false, tint)
-		if has_focus():
-			draw_rect(Rect2(Vector2(-3, -1), size + Vector2(6, 8)), Paper.TEAL, false, 2.0)
-		var font := Paper.font("title")
-		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x
-		var at := foot + Vector2(-(wide + 31) / 2.0, 0)
-		var ink := Color(Paper.INK, 0.75) if disabled else Color.WHITE
-		draw_texture_rect(PaperButton.drawing("play", 24), Rect2(at + Vector2(-3, -12), Vector2(24, 24)), false, ink)
-		var line := at + Vector2(31, (font.get_ascent(TEXT_SIZE) - font.get_descent(TEXT_SIZE)) / 2.0)
-		if not disabled:
-			draw_string(font, line + Vector2(0, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, Color(0, 0.27, 0.26, 0.55))
-		draw_string(font, line, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE, ink)
 
 
 ## Which map of the level this is, and what the robot has picked up.
