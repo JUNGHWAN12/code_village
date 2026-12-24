@@ -1,6 +1,6 @@
 extends RefCounted
-## The way of a pupil who sits down for the first time: levels 1 to 6 with the mouse on what is on the screen, and keys
-## only for the number of a repeat. Real scene, real events, no code set, no handler
+## The way of a pupil who sits down for the first time: levels 1 to 8 with the mouse on what is on the screen, and keys
+## only for the number of a repeat and to erase a line of level 7. Real scene, real events, no code set, no handler
 ## called. Saves only inside user://test_beginner/.
 
 const ROOT := "user://test_beginner"
@@ -39,6 +39,8 @@ func run(t: SceneTree) -> void:
 	await level_4()
 	await level_5()
 	await level_6()
+	await level_7()
+	await level_8()
 	await level_5_other_ways()
 	_main.queue_free()
 	await t.process_frame
@@ -170,6 +172,42 @@ func level_6() -> void:
 	await _solved(6, "repeat 8:\n    move()\n    if on_apple():\n        pick()")
 
 
+## The hints say: repeat until the goal, and in it if and else. The move() that is there from the start is in the way: a card
+## goes behind it, and the robot then runs into the wall. No text says that it must go, and only keys can erase it.
+func level_7() -> void:
+	await _arrive(7, "while ...:")
+	await _click(_screen.book._close)
+	_t._expect(_code() == "while not at_goal():\n    move()\n", "beginner: level 7 begins with a loop")
+	for label: String in ["if ...:", "is_blocked()", "turn_right()", "else:", "move()"]:
+		await _card(label)
+	_t._expect(_code() == "while not at_goal():\n    move()\n    if is_blocked():\n        turn_right()\n    else:\n        move()\n", "beginner: level 7, behind the move() -> %s" % _code().c_escape())
+	await _click(_screen._fast)
+	await _until(func() -> bool: return not _main._running)
+	_t._expect(not _screen.result.visible and _screen.code.log_text().begins_with("2번째 줄"), "beginner: level 7, into the wall -> %s" % _screen.code.log_text())
+	# The end of line 2, and seven letters and the line break away with Backspace.
+	var edit := _screen.code.edit
+	await _click(edit.global_position + Vector2(edit.get_rect_at_line_column(1, 10).end) + Vector2(30, -8))
+	for i in 11:
+		if _code().count("\n") == 5:
+			break
+		await _key(KEY_BACKSPACE)
+	await _click(_screen._fast)
+	await _solved(7, "while not at_goal():\n    if is_blocked():\n        turn_right()\n    else:\n        move()\n")
+
+
+## Two ifs in one loop, in the order of the hints: the way out of the first one is offered under the code.
+func level_8() -> void:
+	await _arrive(8, "")
+	for label: String in ["while ...:", "if ...:", "on_apple()", "pick()"]:  # "while ...:" brings its condition
+		await _card(label)
+	_t._expect(_screen.code.way_out_text() == "여기를 누르면 조건 밖에 써요\n여기를 누르면 반복 밖에 써요", "beginner: level 8 shows both ways out -> %s" % [_screen.code.way_out_text()])
+	await _click(_screen.code.way_out_rect(0).get_center())
+	for label: String in ["if ...:", "is_blocked()", "turn_left()", "else:", "move()"]:
+		await _card(label)
+	await _click(_screen._fast)
+	await _solved(8, "while not at_goal():\n    if on_apple():\n        pick()\n    if is_blocked():\n        turn_left()\n    else:\n        move()", 24)
+
+
 # --- Steps ----------------------------------------------------------------------
 
 
@@ -201,7 +239,7 @@ func _in_intro() -> bool:
 
 
 ## Waits for the result, looks at everything and goes on to the next level.
-func _solved(number: int, code: String) -> void:
+func _solved(number: int, code: String, next: int = number + 1) -> void:
 	await _until(func() -> bool: return _screen.result.visible)
 	var index: int = Levels.order()[number - 1]
 	_t._expect(_code() == code, "beginner: level %d, the program -> %s" % [number, _code().c_escape()])
@@ -212,7 +250,7 @@ func _solved(number: int, code: String) -> void:
 	saved.open_student(saved.students()[0]["id"])
 	_t._expect(saved.code(index) == code and saved.star_mask(index) == 7, "beginner: level %d is saved" % number)
 	await _click(_screen.result._next)
-	_t._expect(not _screen.result.visible and Levels.number(_main._level_index) == number + 1, "beginner: [다음 레벨] after level %d" % number)
+	_t._expect(not _screen.result.visible and Levels.number(_main._level_index) == next, "beginner: [다음 레벨] after level %d" % number)
 	print("BEGINNER level %d: %d clicks, %d keys" % [number, _clicks, _keys])
 	_clicks = 0
 	_keys = 0

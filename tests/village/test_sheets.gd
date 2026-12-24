@@ -58,6 +58,7 @@ func run(t: SceneTree) -> void:
 	await test_intro_pauses_behind_sheets(t)
 	await test_intro_held_space(t)
 	await test_way_out(t)
+	await test_run_under_a_press(t)
 	await _close()
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "sheets: the test folder is gone")
@@ -834,3 +835,41 @@ func _command(label: String) -> Button:
 		if button.text == label:
 			return button
 	return null
+
+
+## The mouse goes down under the code, a run comes and goes, and only then the button is let go.
+func test_run_under_a_press(t: SceneTree) -> void:
+	var program := "repeat 4:\n    move()"
+	for how: String in ["fast", "step", "solved"]:
+		var index := STEP_6 if how == "solved" else 4
+		var code := "repeat 8:\n    move()\n    if on_apple():\n        pick()" if how == "solved" else program
+		await _start(t, "press_" + how, index, code)
+		_edit.grab_focus()
+		_click(t, _command("pick()"))
+		_press(t, KEY_Z, true)
+		await t.process_frame
+		t._expect(_screen.code.text == code and _edit.has_redo(), "sheets: %s, something to redo -> %s" % [how, [_screen.code.text]])
+		var at: Vector2 = _screen.code.way_out_rect().get_center()
+		_button(t, at, true)
+		if how == "step":
+			_press(t, KEY_F6)
+			await t.process_frame
+			_press(t, KEY_ESCAPE)
+		else:
+			_press(t, KEY_F7)
+		await _until_done(t)
+		var marked := _screen.code._error_line
+		_button(t, at, false)
+		await t.process_frame
+		t._expect(_screen.code.text == code and _edit.has_redo(), "sheets: %s under a press, letting go writes nothing -> %s" % [how, [_screen.code.text]])
+		t._expect(_screen.code._error_line == marked and (marked >= 0) == (how == "fast"), "sheets: %s, the red line stays (%d)" % [how, marked])
+		t._expect(_screen.result.visible == (how == "solved"), "sheets: %s, the result" % how)
+
+
+func _button(t: SceneTree, at: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = at
+	event.global_position = at
+	t.root.push_input(event, true)

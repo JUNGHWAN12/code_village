@@ -132,6 +132,8 @@ func test_level_data(t: SceneTree) -> void:
 	for number in [4, 5]:
 		hint = _level(number)["hint"]
 		t._expect("반복 밖" in hint and "코드 아래 빈 곳을 누르" in hint, "level %d: the last hint -> %s" % [number, hint])
+	hint = _level(8)["hint"]
+	t._expect("첫째 if 밖" in hint and "코드 아래 '조건 밖에 써요' 를 눌러" in hint, "level 8: the last hint -> %s" % hint)
 
 
 func test_export(t: SceneTree) -> void:

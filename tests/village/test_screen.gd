@@ -46,6 +46,7 @@ func run(t: SceneTree) -> void:
 	await test_card_lines(t)
 	await test_way_out(t)
 	await test_way_out_hidden(t)
+	await test_way_out_steps(t)
 	await test_way_out_undo(t)
 	await test_way_out_drag(t)
 	await test_way_out_held(t)
@@ -909,42 +910,63 @@ func _under() -> Vector2:
 	return edit.global_position + Vector2(300, edit.size.y - 6)
 
 
-## The help under a program that ends in a block, and the click and the arrow that go there.
+## The help under a program that ends in a block: one line for every block around its end, from the inside to the
+## outside, and the click and the arrow that go there.
 func test_way_out(t: SceneTree) -> void:
 	_open(8)
 	var code := _screen.code
 	var edit := code.edit
+	# The program; the block to leave, the row and the indentation of every line of help.
 	for case: Array in [
-		["repeat 3:\n    move()", "반복", 2], ["for i in range(3):\n    move()", "반복", 2], ["while not at_goal():\n    move()\n", "반복", 2],
-		["repeat 3:\n    if on_apple():\n        pick()", "반복", 3], ["if on_apple():\n    pick()\nelse:\n    move()", "조건", 4],
-		["if a:\n    move()\nelif b:\n    # 여기\n    move()", "조건", 5], ["def walk(n):\n    repeat n:\n        move()\n\n\n", "함수", 3],
-		["class A:\n    x = 1", "묶음", 2], ["try:\n    move()\nexcept Blocked:\n    pass", "묶음", 4], ["move()\nrepeat 3:", "반복", 2],
-		["repeat 3:\n    move()\n    ", "반복", 3], ["repeat 3:\n    move()\n    # 끝", "반복", 3],
+		["repeat 3:\n    move()", ["반복", 2, ""]], ["for i in range(3):\n    move()", ["반복", 2, ""]], ["while not at_goal():\n    move()\n", ["반복", 2, ""]],
+		["repeat 3:\n    if on_apple():\n        pick()", ["조건", 3, "    "], ["반복", 4, ""]], ["if on_apple():\n    pick()\nelse:\n    move()", ["조건", 4, ""]],
+		["if a:\n    move()\nelif b:\n    # 여기\n    move()", ["조건", 5, ""]], ["def walk(n):\n    repeat n:\n        move()\n\n\n", ["반복", 3, "    "], ["함수", 4, ""]],
+		["class A:\n    x = 1", ["묶음", 2, ""]], ["try:\n    move()\nexcept Blocked:\n    pass", ["묶음", 4, ""]], ["move()\nrepeat 3:", ["반복", 2, ""]],
+		["repeat 3:\n    move()\n    ", ["반복", 3, ""]], ["repeat 3:\n    move()\n    # 끝", ["반복", 3, ""]],
+		["while a:\n    for i in x:\n        if b:\n            pick()\n        else:\n            move()", ["조건", 6, "        "], ["반복", 7, "    "], ["반복", 8, ""]],
+		["while a:\n\tif b:\n\t\tpick()", ["조건", 3, "\t"], ["반복", 4, ""]], ["repeat 3:\n    if a:", ["조건", 2, "    "], ["반복", 3, ""]],
+		["while a:\n    if b:\n        pick()\n    move()", ["반복", 4, ""]], ["repeat 3:\n    x = [\n        1]", ["반복", 3, ""]],
 	]:
-		await _start(t, case[0])
+		var program: String = case[0]
+		var lines: Array = case.slice(1)
+		await _start(t, program)
 		await t.process_frame
-		t._expect(code.way_out_text() == "여기를 누르면 %s 밖에 써요" % case[1], "way: %s -> \"%s\"" % [[case[0]], code.way_out_text()])
-		var at: Rect2 = code.way_out_rect()
-		var line: float = (at.get_center().y - edit.global_position.y - CodePanel.TOP) / CodePanel.LINE
-		t._expect(int(line) == case[2] and at.position.x == edit.global_position.x + edit.get_rect_at_line_column(0, 0).position.x,
-				"way: %s in line %d, at the left -> %.1f %s" % [[case[0]], case[2], line, at])
-		t._expect(code.text == case[0], "way: the help is not in the text")
-		# A click on the help, one far under it, and the arrow.
-		for way: String in ["help", "under", "down"]:
-			await _start(t, case[0])
-			match way:
-				"help": _press(t, code.way_out_rect().position + Vector2(4, 8))
-				"under": _press(t, _under())
-				"down":
-					edit.set_caret_line(edit.get_line_count() - 1)
-					if edit.get_line(edit.get_caret_line()) == "":
-						continue
+		var words: Array = lines.map(func(one: Array) -> String: return "여기를 누르면 %s 밖에 써요" % one[0])
+		t._expect(code.way_out_text() == "\n".join(words), "way: %s -> %s" % [[program], [code.way_out_text()]])
+		for k in lines.size():
+			var at: Rect2 = code.way_out_rect(k)
+			var row: float = (at.get_center().y - edit.global_position.y - CodePanel.TOP) / CodePanel.LINE
+			var indent: String = lines[k][2]
+			var header := range(edit.get_line_count()).filter(func(i: int) -> bool: return CodePanel._indent_of(edit.get_line(i)) == indent)
+			var before: Rect2i = edit.get_rect_at_line_column(header[0], indent.length())  # the letter in front of that place
+			var goes_on: int = before.position.x if indent == "" else before.end.x
+			t._expect(int(row) == lines[k][1] and absf(at.position.x - edit.global_position.x - goes_on) < 1.5,
+					"way: %s in line %d where writing goes on -> %.1f %s" % [[program], lines[k][1], row, at])
+		t._expect(code.text == program, "way: the help is not in the text")
+		# A click on every line of the help, one far under it, and the arrow as often as there are blocks.
+		for way: int in lines.size() + 2:
+			await _start(t, program)
+			var left := lines.size() - 1
+			if way < lines.size():
+				_press(t, code.way_out_rect(way).position + Vector2(4, 8))
+				left = way
+			elif way == lines.size():
+				_press(t, _under())
+			else:
+				edit.set_caret_line(edit.get_line_count() - 1)
+				if edit.get_line(edit.get_caret_line()) == "":
+					continue
+				for k in lines.size():
 					_key(t, KEY_DOWN)
+					t._expect(edit.get_line(edit.get_caret_line()) == lines[k][2], "way: %s, arrow %d leaves one block -> %s" % [[program], k + 1, [code.text]])
 			await t.process_frame
-			t._expect(edit.has_focus() and edit.get_line(edit.get_caret_line()) == "" and edit.get_caret_line() >= case[2] and code.way_out_text() == "",
-					"way: %s by %s: the caret is outside -> %d %s" % [[case[0]], way, edit.get_caret_line(), [code.text]])
+			var indent: String = lines[left][2]
+			var line := edit.get_caret_line()
+			t._expect(edit.has_focus() and edit.get_line(line) == indent and edit.get_caret_column() == indent.length() and line > code._last_line()
+					and code.way_out_text() == "\n".join(words.slice(left + 1)),
+					"way: %s, way %d: the caret is out of %d -> %d %s, still %s" % [[program], way, left + 1, line, [code.text], [code.way_out_text()]])
 			_card("move()")
-			t._expect(edit.get_line(edit.get_caret_line()) == "move()" and code.text.begins_with(case[0].strip_edges(false)),
+			t._expect(edit.get_line(edit.get_caret_line()) == indent + "move()" and code.text.begins_with(program.strip_edges(false)),
 					"way: and the next card goes there -> %s" % [code.text])
 	for text: String in ["", "move()", "move()\n", "repeat 3:\n    move()\nmove()", "x = [\n    1,\n    2]", "if a: move()", "repeat 3:\n    move()\n# 끝",
 			"# 적어요:\n", "x = 'a:'"]:
@@ -1001,6 +1023,66 @@ func test_way_out_hidden(t: SceneTree) -> void:
 	t._expect(edit.get_line_count() == room + 1 and edit.get_line(room) == "", "hidden: but the arrow still leaves the block")
 	await _start(t, "repeat 3:\n" + "    move()\n".repeat(room - 3) + "    move()")
 	t._expect(code.way_out_text() != "", "hidden: one line of room is enough")
+	# Two blocks and room for one line: the inner one.
+	var deep := "while a:\n    if b:\n" + "        pick()\n".repeat(room - 4) + "        pick()"
+	await _start(t, deep)
+	t._expect(code.way_out_text() == "여기를 누르면 조건 밖에 써요", "hidden: the lines that fit, from the inside -> %s" % [code.way_out_text()])
+	_press(t, code.way_out_rect().get_center())
+	t._expect(code.text == deep + "\n    ", "hidden: and it leads there -> %s" % [code.text.right(20)])
+
+
+## Out of two blocks one after the other: what is there is used, and every step can be undone by itself.
+func test_way_out_steps(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	var program := "while not at_goal():\n    if on_apple():\n        pick()"
+	await _start(t, program)
+	edit.set_caret_line(1)
+	edit.set_caret_column(6)
+	_press(t, code.way_out_rect(0).get_center())
+	t._expect(code.text == program + "\n    " and edit.get_caret_line() == 3 and edit.get_caret_column() == 4, "steps: out of the if -> %s" % [code.text])
+	var help: Rect2 = code.way_out_rect(0)
+	t._expect(code.way_out_text() == "여기를 누르면 반복 밖에 써요" and int((help.get_center().y - edit.global_position.y - CodePanel.TOP) / CodePanel.LINE) == 4,
+			"steps: the way out of the while stands below the caret -> %s %s" % [code.way_out_text(), help])
+	_press(t, help.get_center())
+	t._expect(code.text == program + "\n    \n" and edit.get_caret_line() == 4 and code.way_out_text() == "", "steps: out of the while -> %s" % [code.text])
+	_key(t, KEY_Z, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == program + "\n    " and edit.get_caret_line() == 3 and edit.get_caret_column() == 4, "steps: undo, back in the while -> %s" % [code.text])
+	_key(t, KEY_Z, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == program and edit.get_caret_line() == 1 and edit.get_caret_column() == 6, "steps: undo, back where the caret was -> %d:%d" % [edit.get_caret_line(), edit.get_caret_column()])
+	_key(t, KEY_Y, 0, false, true)
+	_key(t, KEY_Y, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == program + "\n    \n", "steps: redo brings both -> %s" % [code.text])
+	# Empty lines that are there already.
+	await _start(t, program + "\n\n\n")
+	_press(t, code.way_out_rect(0).get_center())
+	t._expect(code.text == program + "\n    \n\n" and edit.get_caret_line() == 3 and edit.get_caret_column() == 4, "steps: an empty line gets the indentation -> %s" % [code.text])
+	_key(t, KEY_Z, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == program + "\n\n\n", "steps: which is one step of undo -> %s" % [code.text])
+	_press(t, code.way_out_rect(1).get_center())
+	t._expect(code.text == program + "\n\n\n" and edit.get_caret_line() == 3 and edit.get_caret_column() == 0, "steps: the outer one is there already -> %d" % edit.get_caret_line())
+	await _start(t, program + "\n    ")
+	_press(t, code.way_out_rect(0).get_center())
+	t._expect(code.text == program + "\n    " and edit.get_caret_line() == 3 and edit.get_caret_column() == 4 and not edit.has_undo(), "steps: so is this one -> %s" % [code.text])
+	# The help stays while the button is down, also where the editor puts the caret meanwhile.
+	await _start(t, program + "\n    ")
+	var shown := code.way_out_text()
+	_left(t, _under(), true)
+	t._expect(code.way_out_text() == shown, "steps: the help does not change under the finger -> %s" % [code.way_out_text()])
+	_left(t, _under(), false)
+	# Level 8 with cards and clicks.
+	await _start(t)
+	for label: String in ["while ...:", "if ...:", "on_apple()", "pick()"]:  # "while ...:" brings its condition
+		_card(label)
+	_press(t, code.way_out_rect(0).get_center())
+	for label: String in ["if ...:", "is_blocked()", "turn_left()", "else:", "move()"]:
+		_card(label)
+	t._expect(code.text == Levels.ALL[7]["solution"].strip_edges(), "steps: level 8 -> %s" % [code.text])
 
 
 func test_way_out_undo(t: SceneTree) -> void:
@@ -1180,7 +1262,21 @@ func test_number_note(t: SceneTree) -> void:
 		t._expect(code.log_text() == "앞의 말", "note: gone with the first digit -> %s" % code.log_text())
 		_key(t, KEY_Z, 0, false, true)
 		await t.process_frame
-		t._expect(code.log_text() == "앞의 말", "note: undo does not bring it back")
+		t._expect(code.slot_text() == "3" and code.log_text() == words, "note: undo selects the number again, and asks again -> %s" % code.log_text())
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == "" and code.log_text() == "앞의 말", "note: gone with the card -> %s" % code.log_text())
+		_key(t, KEY_Y, 0, false, true)
+		await t.process_frame
+		t._expect(code.slot_text() == "3" and code.log_text() == words, "note: redo brings card and note -> %s" % code.log_text())
+		_key(t, KEY_Y, 0, false, true)
+		await t.process_frame
+		t._expect(code.slot_text() == "" and code.log_text() == "앞의 말", "note: gone with the digit again -> %s" % code.log_text())
+		_screen.log_line("새 말", "info")
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		await t.process_frame
+		t._expect(code.slot_text() == "3" and code.log_text() == "새 말", "note: not over a newer message -> %s" % code.log_text())
 		# It stands as long as the number is the selected part, whatever ends that.
 		for way: String in ["Enter", "Tab", "right", "left", "down", "end", "under", "body", "all", "run", "button", "message"]:
 			await _start(t)
@@ -1741,7 +1837,7 @@ func test_random_walk(t: SceneTree) -> void:
 	# Not here: Delete at the very end and Shift+Tab with nothing to unindent leave an empty step of undo in a
 	# plain CodeEdit too.
 	var keys: Array = ["Enter", "Enter", "Tab", "Tab", "Backspace", "7", "word", "word", "undo", "undo", "undo", "redo", "redo", "run", "caret",
-			"under", "under", "down", "hold", "drag", "drag"]
+			"under", "help", "help", "help", "down", "down", "hold", "drag", "drag"]
 	var seeds: Array = range(maxi(OS.get_environment("WALK_SEEDS").to_int(), 40))
 	var errors := ErrorCount.new()
 	OS.add_logger(errors)
@@ -1776,6 +1872,10 @@ func test_random_walk(t: SceneTree) -> void:
 				"undo": _key(t, KEY_Z, 0, false, true)
 				"redo": _key(t, KEY_Y, 0, false, true)
 				"under": _press(t, _under())
+				"help":
+					var ways := code.way_out_lines().size()
+					if ways > 0:
+						_press(t, code.way_out_rect(rng.randi() % ways).get_center())
 				"down": _key(t, KEY_DOWN)
 				"hold":
 					edit.cancel_code_completion()
@@ -1811,12 +1911,12 @@ func test_random_walk(t: SceneTree) -> void:
 					if not been.has(code.text):
 						bad = "a text that never was"
 				"Enter", "Tab" when listed:
-					if grew < -4 or grew > 30:
+					if grew < -4 - _letters(part) or grew > 30:
 						bad = "letters of a completion"
 				"Enter", "Tab" when part != "" and not waits:
 					if grew > 0 or grew < -_letters(part):
 						bad = "letters under a selection"
-				"Enter", "Tab", "run", "caret", "under", "down", "hold", "drag":
+				"Enter", "Tab", "run", "caret", "under", "help", "down", "hold", "drag":
 					if grew != 0:
 						bad = "letters changed"
 				"Backspace":

@@ -20,11 +20,12 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `value_view.gd` (`ValueView`) fits and draws what the robot remembers, in any width. `level_list.gd` is
   the list behind [지도]. `paper.gd` has colors, fonts, theme, pencil lines and `rich()` (text with code and marker);
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
-- The way out of a block (`CodePanel.way_out_text()`): under a program that ends indented a line of help is drawn, never
-  part of the text. A finished plain click under the code (not the press, a drag or a double-click), or a new press of arrow
-  down on the last line (not the repeats of a held one), puts the caret on a line without indentation.
+- The way out of a block (`CodePanel.way_out_lines()`): under a program that ends indented a line of help is drawn for every
+  block around its end, from the inside to the outside, never part of the text. A finished plain click on one (not the
+  press, a drag or a double-click) puts the caret on a line with that indentation, further down on one without. A new press
+  of arrow down on the last line (not the repeats of a held one) leaves one block. A run ends a click that is still held.
   Notes in the message line of the editor (`_show_note`) are no log entries and go with the next change of the text, the one
-  about a number as soon as the number is not selected any more.
+  about a number stands while the number is selected, also after undo and redo, but never over a newer message.
   A value card behind a complete line is not glued on: a condition becomes `if ...:` on a line of its own, others are refused.
 - Of all sheets (result, new-command card, book, one kind of cards, all values, level list) only one is open:
   `LevelScreen.share(sheet)` makes a new one take part, `close_sheets()` closes them. The code gets the focus back.
