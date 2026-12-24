@@ -10,6 +10,8 @@ const NUMBERED: Array[int] = [13, 21, 22, 23, 43, 45, 46]
 const FOGGY: Array[int] = [9, 31, 39]
 ## Pixels of the pictures for one cell.
 const PICTURE_CELL := 192.0
+## Maps without room for a road to the chapter's building.
+const NO_ROAD: Dictionary = {"16:9": ["3.1"], "5:4": [], "long request": ["3.1"]}
 
 var _plans: Array[Dictionary] = []  # {"name", "level", "map", "rows", "plan"} on AREA
 
@@ -24,6 +26,7 @@ func run(t: SceneTree) -> void:
 	test_same_and_different(t)
 	test_numbers_and_fog(t)
 	test_sizes(t)
+	test_note(t)
 	test_village(t, _all_plans(TALL_AREA), TALL_AREA, "5:4")
 	test_village(t, _all_plans(SHORT_AREA), SHORT_AREA, "long request")
 	t.done()
@@ -36,6 +39,7 @@ func test_village(t: SceneTree, plans: Array[Dictionary], area: Rect2, screen: S
 	test_lived_in(t, plans, screen)
 	test_things_do_not_mix(t, plans, screen)
 	test_roads_and_pond(t, plans, screen)
+	test_near_the_path(t, plans, screen)
 
 
 func _index(number: int) -> int:
@@ -244,6 +248,54 @@ func test_roads_and_pond(t: SceneTree, plans: Array[Dictionary], screen: String)
 	t._expect(roads >= 125 and ponds >= 60, "layout %s: most villages have roads and a pond -> %d, %d" % [screen, roads, ponds])
 
 
+## The villager is close by, and the chapter's building has a road from its door to the path.
+func test_near_the_path(t: SceneTree, plans: Array[Dictionary], screen: String) -> void:
+	var far: Array = []
+	var no_road: Array = []
+	var doors := 0
+	for e in plans:
+		var plan: Dictionary = e["plan"]
+		if not plan["path"].any(func(cell: Vector2i) -> bool: return Vector2(cell).distance_to(plan["villager"]) <= 2.5):
+			far.append(e["name"])
+		for prop: Dictionary in plan["props"]:
+			if not (prop["sprite"].begins_with("ch") and StageLayout.DOORS.has(prop["sprite"])):
+				continue
+			doors += 1
+			var door: Vector2 = StageLayout.point(plan, prop["at"], 0.0) + StageLayout.DOORS[prop["sprite"]] * plan["cell"] * prop["size"]
+			var arrives := func(road: PackedVector2Array) -> bool:
+				return road[0].distance_to(door) < 1.0 and plan["path"].any(func(cell: Vector2i) -> bool:
+						return _top_face(plan, cell).grow(0.05 * plan["cell"]).has_point(road[road.size() - 1]))
+			if not plan["roads"].any(arrives):
+				no_road.append(e["name"])
+	t._expect(far.is_empty(), "layout %s: the villager is 2.5 cells from the path or less %s" % [screen, far])
+	t._expect(doors >= 9 and no_road == NO_ROAD[screen], "layout %s: a road from the door of the building to the path, but for %s -> %s" % [screen, NO_ROAD[screen], no_road])
+
+
+## Beside the flag of level 1 there is room for a few words, and beside the baskets for them to go aside.
+func test_note(t: SceneTree) -> void:
+	for area: Rect2 in [AREA, TALL_AREA, SHORT_AREA]:
+		var noted: Array = []
+		for e in (_plans if area == AREA else _all_plans(area)):
+			if e["plan"]["note"].has_area():
+				noted.append(e["name"])
+		t._expect(noted == ["1.1"], "layout: room for the note on level 1 only %s" % [noted])
+		for number: int in StageLayout.BASKETS:
+			var plan := _plan(number, 0, area)
+			var goal := Vector2(5, 1)
+			var free: Array[Rect2] = [_picture(plan, "basket", goal + StageLayout.BASKET_ASIDE, 1.0)]
+			if number == StageLayout.NOTED:
+				free.append(plan["note"])
+				t._expect(area.encloses(plan["note"]) and not plan["path"].any(func(cell: Vector2i) -> bool: return _top_face(plan, cell).intersects(plan["note"])),
+						"layout: the note is on the lawn, off the path -> %s" % plan["note"])
+			var things: Array[Rect2] = [_villager({"plan": plan, "level": _index(number)})]
+			for prop: Dictionary in plan["props"]:
+				things.append(_picture(plan, prop["sprite"], prop["at"], prop["size"]))
+			t._expect(not free.any(func(place: Rect2) -> bool: return things.any(place.intersects)),
+					"layout: nothing stands beside the goal of level %d" % number)
+	var tiny := StageLayout.plan(Levels.ALL[0]["map"], 0, 0, 0, Rect2(672, 206, 200, 200))
+	t._expect(not tiny["note"].has_area(), "layout: no note where there is no room")
+
+
 func test_coast(t: SceneTree) -> void:
 	var wrong: Array = []
 	for e in _plans:
@@ -301,5 +353,7 @@ func test_sizes(t: SceneTree) -> void:
 		if StageLayout.size_of(StageLayout.villager_name(level)).is_empty():
 			unknown.append(StageLayout.villager_name(level))
 	t._expect(unknown.is_empty(), "layout: every building and villager has a size %s" % [unknown])
+	var made := StageLayout.PLANNED.keys().filter(func(name: String) -> bool: return not Sprites.info(name).is_empty())
+	t._expect(made.is_empty(), "layout: only pictures that are not there are planned %s" % [made])
 	t._expect(StageLayout.size_of("no_such_picture") == {}, "layout: no picture, no size")
 	t._expect(StageLayout.villager_name(_index(24)) == "olga", "layout: level 24 is Olga's")

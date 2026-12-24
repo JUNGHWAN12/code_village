@@ -22,8 +22,19 @@ const NUMBERED: Array[int] = [13, 21, 22, 23, 43, 45, 46]
 const FOG_ON_GOALS: Array[int] = [9, 39]
 const FOG_ON_PATH: Array[int] = [31]
 const NUMBERS_ROOM := 20.0  # kept free above and left of the path for the numbers
+## Levels with Marta's basket on the goal. In cells from the middle of the goal: where it stands, and where it
+## makes way for a robot, on the lawn. Both goals are at the right end of the path.
+const BASKETS: Array[int] = [1, 2]
+const BASKET := Vector2(0.33, 0.34)
+const BASKET_ASIDE := Vector2(0.72, 0.30)
+## The level with a note beside the flag, which says where the goal is.
+const NOTED := 1
+const NOTE_WIDTH := 136.0  # of the words, in pixels
+const NOTE_ROOM := Rect2(0.52, -0.76, 0.18, 0.86)  # from the middle of the goal, in cells of the screen, words not counted
+const NOTE_TIP := Vector2(0.6, 0.0)  # where the arrow ends
 
 const ROOF_OVER := 34.0  # roofs and treetops may stand out above the lawn this far
+const VILLAGER_NEAR := 2.5  # cells from the middle of the nearest board
 const SIZES: Array[float] = [1.0, 0.9, 0.8, 0.7, 0.6]
 const HOUSES: Array[String] = ["house_0", "house_1", "house_2", "house_3"]
 const BIG_TREES: Array[String] = ["tree_0", "tree_3", "tree_1", "tree_3"]
@@ -41,7 +52,7 @@ const DOORS: Dictionary = {
 const PLANNED_BUILDING := {"foot": Vector2(303.7, 398.2), "box": Rect2(28, 28, 570, 463)}
 const PLANNED_VILLAGER := {"foot": Vector2(97.7, 240.9), "box": Rect2(29, 28, 148, 248)}
 const PLANNED: Dictionary = {
-	"ch02": PLANNED_BUILDING, "ch04": PLANNED_BUILDING, "ch05": PLANNED_BUILDING, "ch06": PLANNED_BUILDING,
+	"ch04": PLANNED_BUILDING, "ch05": PLANNED_BUILDING, "ch06": PLANNED_BUILDING,
 	"ch07": PLANNED_BUILDING, "ch08": PLANNED_BUILDING, "ch09": PLANNED_BUILDING, "ch11": PLANNED_BUILDING,
 	"ch12": PLANNED_BUILDING, "ch13": PLANNED_BUILDING, "ch14": PLANNED_BUILDING, "ch15": PLANNED_BUILDING,
 	"boris": PLANNED_VILLAGER, "vera": PLANNED_VILLAGER, "toma": PLANNED_VILLAGER, "natasha": PLANNED_VILLAGER,
@@ -70,6 +81,8 @@ var _signs: Array[Vector2i] = []
 var _goals: Array[Vector2i] = []
 var _starts: Array[Vector2i] = []
 var _numbers: bool
+var _number: int  # of the level
+var _note: Rect2
 var _keep: Array[Rect2] = []  # nothing may cover these
 var _columns: Dictionary = {}  # column -> Vector2(top, bottom) of its path on screen
 var _things: Array[Thing] = []
@@ -87,6 +100,7 @@ var _rng := RandomNumberGenerator.new()
 ##  "props": [{"sprite": String, "at": Vector2, "size": float}],   back to front; "at" in cells, on the ground
 ##  "villager": Vector2 (in cells), "roads": Array[PackedVector2Array] (screen, from a door to the path),
 ##  "seed": int (for whatever else is up to chance in this village),
+##  "note": Rect2 (screen, room for the note beside the flag, empty = none),
 ##  "numbers": bool, "fog": Array[Vector2i], "coast": PackedVector2Array (screen, closed),
 ##  "pond": Rect2 (screen, empty = none)}
 ## "path" has the cells with a board; a signpost stands on grass and is only kept free.
@@ -126,8 +140,8 @@ func _plan(map_rows: Array, chapter: int, level: int, map: int, area: Rect2) -> 
 	if follow:
 		_cell = FOLLOW_CELL
 		_field.size.x = maxf(area.size.x, (w + 0.9) * _cell)
-	var number := Levels.number(level)
-	_numbers = number in NUMBERED
+	_number = Levels.number(level)
+	_numbers = _number in NUMBERED
 	_place_building("ch%02d" % (chapter + 1))
 	_place_villager(villager_name(level))
 	_place_pond(true)
@@ -142,7 +156,8 @@ func _plan(map_rows: Array, chapter: int, level: int, map: int, area: Rect2) -> 
 	return {
 		"cell": _cell, "origin": _origin, "follow": follow, "box": _box, "path": _path,
 		"props": _props(), "villager": _in_cells(_first("villager").foot), "roads": _roads,
-		"numbers": _numbers, "fog": _fog(number), "coast": _coast(), "pond": _pond,
+		"numbers": _numbers, "fog": _fog(_number), "coast": _coast(), "pond": _pond,
+		"note": _note,
 		"seed": seed_value,
 	}
 
@@ -233,6 +248,15 @@ func _put_path(side: float) -> void:
 		var edge := _on_screen(Vector2(_box.position)) - Vector2(0.5, 0.5 * TILT + TILE_TOP * LIFT) * _cell
 		_keep.append(Rect2(edge - Vector2(0, NUMBERS_ROOM), Vector2(_box.size.x * _cell, NUMBERS_ROOM)))
 		_keep.append(Rect2(edge - Vector2(NUMBERS_ROOM, 0), Vector2(NUMBERS_ROOM, _box.size.y * _cell * TILT)))
+	if _number in BASKETS and not _goals.is_empty():
+		_keep.append(_picture("basket", _on_screen(Vector2(_goals[0]) + BASKET_ASIDE), 1.0))
+	_note = Rect2()
+	if _number == NOTED and not _goals.is_empty():
+		var goal := _on_screen(_goals[0]) - Vector2(0, TILE_TOP * LIFT * _cell)
+		var room := Rect2(goal + NOTE_ROOM.position * _cell, NOTE_ROOM.size * _cell + Vector2(NOTE_WIDTH, 0))
+		if _field.encloses(room):
+			_note = room
+			_keep.append(room)
 
 
 ## 1 = behind the path, -1 = in front of it, 0 = beside or between its cells.
@@ -391,6 +415,10 @@ func _off_path(foot: Vector2) -> float:
 	return nearest / _cell
 
 
+func _is_near_path(foot: Vector2) -> bool:
+	return _path.any(func(cell: Vector2i) -> bool: return _far(foot, _on_screen(cell)) <= VILLAGER_NEAR)
+
+
 ## Whether the thing gets along with the pond, the roads and everything placed so far.
 func _fits(thing: Thing) -> bool:
 	if _pond.has_area() and _pond.grow(0.08 * _cell).intersects(thing.box):
@@ -459,6 +487,8 @@ func _place_building(name: String) -> void:
 	var sides: Array[float] = [0.5]
 	if _field.size.x - _box.size.x * _cell > 1.6 * _cell:
 		sides = [0.5, 0.6, 0.7, 0.4]
+		if _number == NOTED:
+			sides.erase(0.7)  # it leaves no room for the note
 	var best: Thing = null
 	var best_side := 0.5
 	var most := -INF
@@ -521,6 +551,8 @@ func _place_villager(name: String) -> void:
 			if value <= most or not _is_free(box, foot):
 				continue
 			value -= 1.5 * _toys_before(box.grow(-0.12 * _cell))
+			if value > most and not _is_near_path(foot):
+				value -= 10.0  # better on the other side of the path than far behind a building
 			if value <= most:
 				continue
 			var thing := _thing("villager", name, foot, 1.0)

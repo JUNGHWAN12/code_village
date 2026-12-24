@@ -8,7 +8,7 @@ signal _next_frame  # or the game closes
 ## The review build keeps to its own folder; the players' saves stay as they are.
 const SAVE_FOLDER := "user://review/"
 const REVIEW_STUDENT := "검수"
-const REVIEW_LEVELS: Array[int] = [2, 5, 23]  # indexes: levels 3, 6 and 24
+const REVIEW_LEVELS: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 23]  # indexes: levels 1 to 8 and 24
 const WINDOW_TITLE := "코드 빌리지"
 const SMALLEST_WINDOW := Vector2i(1280, 720)
 const BASE_STEP_TIME: float = 0.5
@@ -142,6 +142,7 @@ func _load_level(index: int) -> void:
 	_map_index = 0
 	screen.show_level(index, _star_goals(), progress.star_mask(index))
 	screen.stage.skin = Levels.SKINS[progress.skin()]["color"]
+	screen.stage.goal_note = progress.star_mask(index) == 0
 	_show_map(0)
 	_fill_editor()
 	_log("코드를 적고 [실행]을 눌러요. 막히면 [힌트]!")
@@ -391,6 +392,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			_log("성공! 코드 %d줄 (목표 %d줄)" % [lines, par], "ok")
 		_sfx.play("success")
 		var first_clear := progress.add_stars(_level_index, mask)
+		screen.stage.goal_note = false
 		screen.set_stars(goals, progress.star_mask(_level_index))
 		var words := String(Dialogue.for_level(_level_index).get("success", ""))
 		screen.request.say("부탁 해결", words, "happy")

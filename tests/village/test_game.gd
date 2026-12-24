@@ -3,7 +3,8 @@ extends RefCounted
 
 const ROOT := "user://test_game"
 const FileLock := preload("res://tests/file_lock.gd")
-const STEP_3 := 2  # levels 3, 6 and 24 as indexes
+const STEP_1 := 0  # levels 1, 3, 6 and 24 as indexes
+const STEP_3 := 2
 const STEP_6 := 5
 const STEP_24 := 23
 const FIRST_MAP_ONLY := "move()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\n"
@@ -23,6 +24,7 @@ func run(t: SceneTree) -> void:
 	var real := _real_saves()
 	_wipe(ROOT)
 	await test_first_start(t)
+	await test_goal_note(t)
 	await test_solutions(t)
 	await test_hidden_map(t)
 	await test_replay_can_be_stopped(t)
@@ -181,8 +183,9 @@ func test_first_start(t: SceneTree) -> void:
 	await _start(t, "first")
 	var p: Progress = _main.progress
 	t._expect(p.student_name() == "검수" and p.students().size() == 1, "game: the review student is there")
-	t._expect([STEP_3, STEP_6, STEP_24].all(p.unlocked) and not p.unlocked(STEP_3 + 1), "game: three levels are open")
-	t._expect(_main._level_index == STEP_3 and _main.screen.stage.plan.has("cell"), "game: starts with level 3")
+	var open := range(Levels.ALL.size()).filter(p.unlocked)
+	t._expect(open == [0, 1, 2, 3, 4, 5, 6, 7, STEP_24], "game: levels 1 to 8 and 24 are open -> %s" % [open])
+	t._expect(_main._level_index == STEP_1 and _main.screen.stage.plan.has("cell"), "game: starts with level 1")
 	t._expect(t.root.title == "코드 빌리지" and t.root.min_size == Vector2i(1280, 720), "game: title and smallest window")
 	t._expect(not _main.screen.cards._book.visible, "game: no book of commands yet")
 	await _open(t, STEP_6, Levels.ALL[STEP_6]["solution"])
@@ -193,9 +196,29 @@ func test_first_start(t: SceneTree) -> void:
 	t._expect(p.students().size() == 1 and p.student_name() == "검수" and p.star_mask(STEP_6) == 7, "game: the same student after a new start %s" % [p.students()])
 	t._expect(_main._level_index == STEP_6 and _main.screen.code.text == Levels.ALL[STEP_6]["solution"], "game: level and code are back")
 	_main.screen.list_pressed.emit()
-	t._expect(_main._list.visible and _main._list._rows.get_child_count() == 3, "game: the list has three levels")
+	t._expect(_main._list.visible and _main._list._rows.get_child_count() == 9, "game: the list has nine levels")
 	_main._list._choose(STEP_24)
 	t._expect(_main._level_index == STEP_24 and not _main._list.visible, "game: opens from the list")
+
+
+func test_goal_note(t: SceneTree) -> void:
+	await _start(t, "note")
+	var note: Node2D = _main.screen.stage._map_things.note
+	t._expect(_main._level_index == STEP_1 and note.visible, "game: the first level says where the goal is")
+	await _open(t, STEP_1, "move()\n")
+	await _main.start_run(false)
+	t._expect(note.visible, "game: also after a run that failed")
+	var gone := [false]
+	_main.screen.stage.villager.mood_changed.connect(func(kind: String) -> void: gone[0] = kind == "happy" and not note.visible)
+	await _open(t, STEP_1, Levels.ALL[STEP_1]["solution"])
+	await _main.start_run(false)
+	t._expect(gone[0] and not note.visible, "game: solved, the note is gone at that moment")
+	_main.open_level(STEP_3)
+	_main.open_level(STEP_1)
+	t._expect(not note.visible, "game: and does not come back")
+	await _start(t, "note")
+	_main.open_level(STEP_1)
+	t._expect(not _main.screen.stage._map_things.note.visible, "game: nor after a new start")
 
 
 func test_solutions(t: SceneTree) -> void:
@@ -477,7 +500,7 @@ func test_test_commands(t: SceneTree) -> void:
 		await _main.start_run(false)
 		t._expect(p.unlock_all() == on and p.unlocked(10) == on and not _main._running, "game: levels open: %s" % on)
 		t._expect(_main.screen.code.text == "move()\n" and p.code(STEP_3) == "move()\n", "game: the code is back")
-		t._expect(_main.screen.code.log_text().contains("레벨 3개"), "game: and it says what is true in this build -> %s" % _main.screen.code.log_text())
+		t._expect(_main.screen.code.log_text().contains("레벨 9개"), "game: and it says what is true in this build -> %s" % _main.screen.code.log_text())
 
 
 func test_pressed_twice(t: SceneTree) -> void:

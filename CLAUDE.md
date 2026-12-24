@@ -3,7 +3,7 @@
 Players write a subset of Python (plus `repeat N:`) to move a robot through a village painted on paper.
 The screen is 2D (`Control` nodes, Compatibility renderer): pictures of small 3D models on a brushed lawn.
 The design is `docs/superpowers/specs/2026-12-22-paper-village-design.md`, the plan is in `docs/superpowers/plans/`.
-It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24 (`REVIEW_LEVELS` in `main.gd`).
+It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 24 (`REVIEW_LEVELS` in `main.gd`).
 
 ## Layout
 - `scenes/main.tscn`: only the root `Main`; `scripts/main.gd` makes the rest.
@@ -22,8 +22,9 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out
   where everything stands (no drawing), `board_parts.gd` (`BoardParts`) has what is drawn on the lawn (things
-  standing up, path boards, goal rings, wheel tracks), `lawn.gd` paints the ground once per map, `robot_view.gd` and
-  `villager_view.gd` are the figures, `sprites.gd` reads `assets/sprites.json`.
+  standing up, path boards, goal rings, wheel tracks), `map_things.gd` (`MapThings`) what only some levels have (the
+  basket on the goal of levels 1 and 2, "여기가 목표예요" on level 1 until it is solved: `Stage.goal_note`),
+  `lawn.gd` paints the ground once per map, `robot_view.gd` and `villager_view.gd` are the figures, `sprites.gd` reads `assets/sprites.json`.
 - `scripts/chapter_menu.gd` and `ui/theme.tres` belong to the old look. The game does not use them; they stay until
   the chapter map replaces them (stage 3).
 - `scripts/game_files.gd` (`GameFiles`): load pictures, fonts and sounds with `GameFiles.fetch()`, not `load()`. A virus
@@ -74,7 +75,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 - Horses step after every robot command: hosts call `GridWorld.tick()` (WorldHost and `main.run_command` both do).
 - Not drawn yet (stage 2): doors, signposts, horses, name plates, parcels, fog, some buildings and villagers.
   The rules for them work.
-- Keep things that look collectible (crates, barrels, baskets) away from the path in the village.
+- Keep things that look collectible (crates, barrels, baskets) away from the path in the village. The one basket
+  on the goal of levels 1 and 2 is Marta's: she speaks of it.
 
 ## Villagers (quest givers)
 - `scripts/dialogue.gd`: `CAST` (name, speech style; the keys are also picture names) and `LEVELS[i]` (intro, hints,

@@ -357,6 +357,48 @@ def flag(lean=16):
         thicken(add_mesh(bm, paint("violet")), 0.045, 0.018, 4)
 
 
+def basket():
+    """Marta's: oval, of willow, 0.42 cells wide. It has only a cloth in it, or it would look like something to pick up."""
+    staves, rows, tall = 18, 6, 0.145
+    willow = [paint(c, 0.6, 0.10, 0.2, 0.05, wear=0) for c in ("#C68F4E", "#D9A968")]
+
+    def around(grow, z, n, wave=lambda i: 0.0):
+        turn = [2 * math.pi * i / n for i in range(n)]
+        return [((0.148 + grow + wave(i)) * math.cos(a), (0.098 + grow + wave(i)) * math.sin(a), z) for i, a in enumerate(turn)]
+
+    def lean(z):
+        return 0.034 * math.sin(z / tall * math.pi / 2)
+
+    with group(rot=-7):
+        lathe([(0.0, 0.0), (0.138, 0.0), (0.138, 0.02), (0.0, 0.02)], (0, 0, 0), willow[0], scale=(1, 0.65, 1))
+        for x, y, _z in around(0, 0, staves):
+            out = [(x * (1 + lean(z) / 0.148), y * (1 + lean(z) / 0.098), z) for z in (0.01, tall / 2, tall)]
+            tube(out, 0.009, willow[0])
+        for row in range(rows):         # over one stave and under the next
+            z = 0.014 + row * (tall - 0.014) / rows
+            tube(around(lean(z), z, staves, lambda i, r=row: 0.008 * (-1) ** (i + r)), 0.0135, willow[row % 2], True)
+        for grow, z in ((lean(tall), tall), (lean(tall) + 0.004, tall + 0.014)):
+            tube(around(grow, z, 24), 0.0135, willow[1], True)
+        for turn in (0, math.pi):       # the handle: two rods twisted into one
+            arch = [math.pi * i / 16 for i in range(17)]
+            tube([(0.176 * math.cos(a), 0.008 * math.sin(6 * a + turn), tall + 0.30 * math.sin(a) + 0.006 * math.cos(6 * a + turn)) for a in arch],
+                 0.0115, willow[turn > 0])
+        cloth = paint("rose", 0.7, 0.05, 0.1, 0.0, wear=0)
+        ball(0.15, (0, 0.004, tall - 0.012), cloth, (1.12, 0.74, 0.30))
+        # one corner hangs over the rim: from inside, over the edge and down to a tip
+        fall = smooth_profile([(0.004, tall + 0.022), (0.036, tall + 0.040), (0.064, tall + 0.022), (0.068, tall - 0.035), (0.056, 0.040)], 5)
+        bm = bmesh.new()
+        sheet = []
+        for i, (far, z) in enumerate(fall):
+            half = math.radians(40) * (1 - (i / (len(fall) - 1)) ** 1.5) + 0.03
+            turn = [-math.pi / 2 + 0.25 + half * k / 6 for k in range(-6, 7)]
+            sheet.append([bm.verts.new(((0.148 + far) * math.cos(a), (0.098 + far) * math.sin(a), z)) for a in turn])
+        for a, b in zip(sheet, sheet[1:]):
+            for k in range(12):
+                bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+        thicken(add_mesh(bm, cloth), 0.010, 0.003, 2)
+
+
 # ---------------------------------------------------------------- the one button made of wood
 def button(w, h, r, unit=84.0, thick=0.17):
     """Plate whose top face covers w x h pixels of the 1600 x 900 screen. The middle of that face lands on the origin."""

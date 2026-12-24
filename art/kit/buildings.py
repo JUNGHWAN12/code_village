@@ -154,6 +154,13 @@ def ch01():
         tree_leaf((0.86, 0.05, 0), 1.0, 3, fruit=True)
 
 
+def ch02():
+    """Loops: three times the same apple tree in Marta's orchard."""
+    with group(scale=1.25):
+        for x in (-0.80, 0.0, 0.80):
+            tree_leaf((x, 0, 0), 0.98, 3, fruit=True)
+
+
 def ch03():
     """Conditions: Ivan's sheep farm."""
     with group(scale=1.25):

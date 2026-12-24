@@ -64,6 +64,7 @@ def pictures():
         p["box_" + item] = Picture(lambda i=item: models.crate_with(i), cell=300, pitch=22, frame=(408, 330, (0.05, 0, 0.36)),
                                    ground="#FBFCFA", shadow=0.55, line=130, light=dict(sun=2.35, sky=0.80, elevation=52.0))
     p["flag"] = Picture(models.flag, ground=PLANK)
+    p["basket"] = Picture(models.basket, ground=PLANK)
 
     for who in models.VILLAGERS:
         p[who] = Picture(lambda w=who: models.villager(w, rot=-8, scale=1.12))
@@ -71,7 +72,7 @@ def pictures():
             p["%s_%s" % (who, mood)] = Picture(lambda w=who, m=mood: models.villager(w, m, lean=0), cell=522, pitch=6,
                                                frame=(464, 488, (0, 0, 0.823)), foot=(232, 488), ground=None, line=170)
 
-    for name in ("ch01", "ch03", "ch10"):
+    for name in ("ch01", "ch02", "ch03", "ch10"):
         p[name] = Picture(getattr(buildings, name))
     for i in range(len(buildings.HOUSES)):
         p["house_%d" % i] = Picture(lambda i=i: buildings.village_house(i))

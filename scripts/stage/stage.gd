@@ -31,6 +31,11 @@ var skin: Color = RobotView.COLOR:
 	set(value):
 		skin = value
 		_dress_robots()
+## "여기가 목표예요" beside the flag of level 1.
+var goal_note: bool = false:
+	set(value):
+		goal_note = value
+		_map_things.show_note()
 var villager := VillagerView.new()
 var villager_pressable: bool = true
 var plan: Dictionary  # the StageLayout plan on show, empty before show_map()
@@ -56,6 +61,7 @@ var _tracks := BoardParts.Tracks.new()
 var _things := Node2D.new()  # all that stands up; what is lower on the screen covers what is higher
 var _props: Array[BoardParts.Toy] = []
 var _flags: Array[BoardParts.Toy] = []  # those of _props on the goals
+var _map_things := MapThings.new(self)
 var _names := Node2D.new()  # of the robots, over the arrow of a robot in front
 var _flying := Node2D.new()
 var _fades: Array[TextureRect] = []  # left and right
@@ -74,7 +80,7 @@ func _init() -> void:
 	_ground.material = CanvasItemMaterial.new()
 	_ground.material.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	_things.y_sort_enabled = true
-	for layer: Node2D in [_ground, _boards, _ring, _tracks, _things, _names, _flying]:
+	for layer: Node2D in [_ground, _boards, _ring, _tracks, _map_things.note, _things, _names, _flying]:
 		_village.add_child(layer)
 	_things.add_child(villager)
 	for left: bool in [true, false]:
@@ -101,6 +107,7 @@ func show_map(world: GridWorld, level: int, map: int) -> void:
 		_robots[-1].put_name_on(_names)
 	_ring.goals = world.goals.duplicate()
 	villager.setup(StageLayout.villager_name(level))
+	_map_things.show_level(world, level)
 	_lay_out()
 	_dress_robots()
 	reset(world)
@@ -250,6 +257,7 @@ func _lay_out() -> void:
 	for layer: Node2D in [_boards, _ring, _tracks]:
 		layer.queue_redraw()
 	_place_props()
+	_map_things.lay_out()
 	for toy: BoardParts.Toy in _items.values():
 		toy.stand(plan)
 	for toy: BoardParts.Toy in _flying.get_children():
@@ -343,10 +351,16 @@ func _process(_delta: float) -> void:
 func _make_way() -> void:
 	for flag in _flags:
 		var home := StageLayout.point(plan, flag.at, flag.height)
-		var nearest := 1.0
-		for one: RobotView in _robots.slice(0, _robot_count):
-			nearest = minf(nearest, ((one.position - home) / Vector2(1.0, StageLayout.TILT)).length() / plan["cell"])
-		flag.move(home + ASIDE * Vector2(1.0, StageLayout.TILT) * plan["cell"] * smoothstep(1.0, 0.4, nearest))
+		flag.move(home + ASIDE * Vector2(1.0, StageLayout.TILT) * plan["cell"] * crowding(home))
+	_map_things.make_way()
+
+
+## 0 while every robot is a cell or more away from this place on the boards, 1 when one is there.
+func crowding(place: Vector2) -> float:
+	var nearest := 1.0
+	for one: RobotView in _robots.slice(0, _robot_count):
+		nearest = minf(nearest, ((one.position - place) / Vector2(1.0, StageLayout.TILT)).length() / plan["cell"])
+	return smoothstep(1.0, 0.4, nearest)
 
 
 ## Keeps the robot of a wide village in the middle, except at the ends.

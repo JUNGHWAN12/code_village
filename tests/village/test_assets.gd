@@ -15,6 +15,7 @@ func run(t: SceneTree) -> void:
 	test_masks(t, index)
 	test_directions(t)
 	test_flag(t, index)
+	test_basket(t, index)
 	test_no_private_paths(t)
 	test_sprites(t, index)
 	t.done()
@@ -22,7 +23,7 @@ func run(t: SceneTree) -> void:
 
 func _names() -> Array[String]:
 	var names: Array[String] = ["robot_head", "robot_head_m", "robot_screen", "apple", "carrot", "corn", "flag",
-			"ch01", "ch03", "ch10", "lamp", "bench", "fence", "duck", "button_run",
+			"basket", "ch01", "ch02", "ch03", "ch10", "lamp", "bench", "fence", "duck", "button_run",
 			"brush_big", "brush_mid", "brush_small", "brush_sand", "brush_wet"]
 	for degrees in range(0, 360, 15):
 		names.append_array(["robot_%03d" % degrees, "robot_%03d_m" % degrees, "arrow_%03d" % degrees])
@@ -173,6 +174,11 @@ func test_flag(t: SceneTree, index: Dictionary) -> void:
 	var off: Vector2 = (base.get_center() - foot) * 84.0 / index["flag"]["cell"]
 	t._expect(base.size.x > 50.0 and absf(off.x) < 2.0 and absf(off.y) < 2.0,
 			"assets: the flag's base is in the middle of its cell -> %s px off, %s" % [off, base])
+
+
+func test_basket(t: SceneTree, index: Dictionary) -> void:
+	var wide: float = _box(index, "basket").size.x / index["basket"]["cell"] if index.has("basket") else 0.0
+	t._expect(absf(wide - 0.42) < 0.02, "assets: the basket is 0.42 cells wide -> %.3f" % wide)
 
 
 func test_no_private_paths(t: SceneTree) -> void:
