@@ -745,7 +745,8 @@ func test_intro_pauses_behind_sheets(t: SceneTree) -> void:
 	_click(t, _screen.values._rest)
 	t._expect(_open_sheets() == ["values"], "i2: all-values sheet open over level 3 intro")
 	await t.create_timer(6.0).timeout
-	_edit.release_focus()
+	if _focus(t) != null:
+		_focus(t).release_focus()
 	_press(t, KEY_SPACE)
 	t._expect(_open_sheets() == ["values"] and _screen.request.in_intro() and _screen.request.shown_text() == lines3[0],
 			"i2: all-values sheet pauses intro for timer and Space")
