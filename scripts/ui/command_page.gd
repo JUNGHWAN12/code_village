@@ -15,6 +15,7 @@ var _values := ValueView.new()
 var _again := PaperButton.new("다시 보기", "back")
 var _tag_width := 0.0
 var _box: Rect2
+var _code_style := Paper.theme().get_stylebox("normal", "CodeEdit") as StyleBoxFlat
 var _lines := PackedStringArray()
 var _line := -1
 var _output := ""
@@ -41,6 +42,11 @@ func _init() -> void:
 func _ready() -> void:
 	if _autoplay:
 		_play()
+
+
+func _exit_tree() -> void:
+	stop()
+	request_ready()  # a new command can be queued while the page is away
 
 
 func show_command(card: Dictionary, playing: bool) -> void:
@@ -107,7 +113,7 @@ func _layout(example: Dictionary) -> void:
 	_tip.size = Vector2(WIDTH if next else WIDTH - left, 24)
 	_tip.text = Paper.rich(_card.tip, _tip.size.x)
 	var top := 80.0 if next else 50.0
-	var high := maxf(128, _lines.size() * LINE + 32)
+	var high := maxf(_board.path_height(), maxf(128, _lines.size() * LINE + 32))
 	_box = Rect2(0, top, 330 if _board.visible else WIDTH, high)
 	_board.position = Vector2(350, top)
 	_board.size = Vector2(290, high)
@@ -136,7 +142,7 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(0, 0, _tag_width, 36), Paper.CARD_KIND[_card.kind])
 	draw_string(Paper.font("code_bold"), Vector2(12, 26), label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Paper.INK)
-	draw_rect(_box, Paper.CODE_BG)
+	draw_style_box(_code_style, _box)
 	for i in _lines.size():
 		var y := _box.position.y + 16 + i * LINE
 		if i == _line:

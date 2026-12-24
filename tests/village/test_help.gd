@@ -20,6 +20,8 @@ func run(t: SceneTree) -> void:
 	await _new_cards(t)
 	var speed := Engine.time_scale
 	Engine.time_scale = 8.0
+	await _reattach(t, cards)
+	_turns(t, cards)
 	var learned := {}
 	var page := CommandPage.new()
 	t.root.add_child(page)
@@ -75,8 +77,57 @@ func _labels(t: SceneTree) -> void:
 		["turn_right()", 2, "turn_right()"], ["n += 1", 23, "n += 1"], ["count['apple'] = 1", 23, "d[키]"],
 		["count.get('apple', 0)", 23, ".get(키, 0)"], ["item is not None", 23, "is not None"],
 		["# move()", 0, ""], ["'move()'", 0, ""],
+		["move", 0, "move()"], ["    move)", 0, "move()"], ["turn_left", 2, "turn_left()"],
+		["pick", 1, "pick()"], ["not_move()", 0, ""], ["movement", 0, ""],
+		["move = 3", 0, ""], ["move=1", 0, ""], ["move = pick()", 1, "pick()"],
+		["for x in [1, 2]:", 23, ""], ["in[1]", 23, ""], ["2[0]", 23, ""],
+		["count [1]", 23, ""], ["in[0] or count[1]", 23, "d[키]"],
+		["x = 'move(", 0, ""], ["x = \"move(", 0, ""], ["x = 'can\\'t move()", 0, ""],
+		["'move()' + pick", 1, "pick()"],
 	]:
 		t._expect(CommandHelp.label_in(test[0], test[1]) == test[2], "help: %s -> %s" % [test[0], test[2]])
+
+
+func _reattach(t: SceneTree, cards: Dictionary) -> void:
+	var page := CommandPage.new()
+	page.show_command(cards["move()"], true)
+	t.root.add_child(page)
+	t._expect(page._line == 0 and page._again.disabled, "help: autoplay on first entry")
+	t.root.remove_child(page)
+	t.root.add_child(page)
+	t._expect(page._line == -1 and not page._again.disabled, "help: reattached page is at rest")
+	t.root.remove_child(page)
+	page.show_command(cards["turn_left()"], true)
+	t.root.add_child(page)
+	t._expect(page._line == 0 and page._again.disabled, "help: autoplay on re-entry")
+	await t.create_timer(2.5).timeout
+	t._expect(page._line == -1 and not page._again.disabled and page._board._robots[0].cell == Vector2(1, 1),
+			"help: new command played to the end after re-entry")
+	page.queue_free()
+
+
+func _turns(t: SceneTree, cards: Dictionary) -> void:
+	var page := CommandPage.new()
+	t.root.add_child(page)
+	for label: String in ["turn_left()", "turn_right()", "is_blocked()"]:
+		page.show_command(cards[label], false)
+		var board := page._board
+		var robot := board._robots[0]
+		t._expect(robot.cell_size == 64 and board.size.y == page._box.size.y and page.height() <= 400,
+				"help: %s has full-size tiles" % label)
+		var arrow := Sprites.info("arrow_000")
+		var rise: float = (arrow.foot.y - arrow.box.position.y) * robot.cell_size * RobotView.SIZE / arrow.cell
+		var top := robot.to_screen.call(Vector2(1, 1)) as Vector2
+		t._expect(top.y - rise * robot.scale.y >= 30, "help: %s arrow clears the heading" % label)
+		if label == "turn_left()":
+			var north := StageLayout.point(board._plan, Vector2(1, 1), 0.0)
+			var tile := Sprites.info("tile_3")
+			var tile_top: float = north.y - (tile.foot.y - tile.box.position.y) * robot.cell_size / tile.cell
+			t._expect(robot.position.y - rise * robot.scale.y >= tile_top + 8, "help: north tile visible above robot")
+	var style := page._code_style
+	t._expect(style != null and style.corner_radius_top_left == 7 and style.corner_radius_top_right == 7
+			and style.corner_radius_bottom_left == 7 and style.corner_radius_bottom_right == 7, "help: editor corners")
+	page.queue_free()
 
 
 func _example(t: SceneTree, card: Dictionary, learned: Dictionary, page: CommandPage) -> void:
@@ -185,6 +236,16 @@ func _play(t: SceneTree) -> void:
 	var parsed := CodeInterpreter.new().parse(CommandHelp.page("if ...:").code)
 	await CodeInterpreter.new().run(parsed.program, WorldHost.new(world))
 	t._expect(board._robots[0].cell == Vector2(world.robot), "help: robot stopped on the interpreter's cell")
+	var sequences := {
+		"repeat N:": [0, 1, 1, 1, 2, -1],
+		"while ...:": [0, 1, 0, 1, 0, 1, 0, -1],
+		"else:": [0, 1, 2, 0, 1, 4, -1],
+	}
+	for label: String in sequences:
+		lines.clear()
+		board.show_example(label)
+		await board.play()
+		t._expect(lines == sequences[label], "help: %s line order %s" % [label, lines])
 	board.queue_free()
 
 

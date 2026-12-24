@@ -11,6 +11,7 @@ const STEP := 0.7
 const BETWEEN := 0.9
 const HEADING := 26.0
 const CELL := 64.0
+const VERTICAL_ROOM := 1.8  # in cells, for the arrow above the path and the edge below
 
 var skin: Color = RobotView.COLOR
 var _label := ""
@@ -163,6 +164,13 @@ func _load_map(index: int) -> void:
 	_fit()
 
 
+## Keep the full cell size on paths with two or more rows.
+func path_height() -> float:
+	if _world == null or not visible or _world.height <= 3:
+		return 0.0
+	return ceilf(HEADING + CELL * ((_world.height - 3) * StageLayout.TILT + VERTICAL_ROOM))
+
+
 func _fit() -> void:
 	if _world == null or not visible:
 		return
@@ -170,19 +178,25 @@ func _fit() -> void:
 	var columns := _world.width - 2
 	var rows := _world.height - 2
 	var span := (rows - 1) * StageLayout.TILT
-	var cell := minf(CELL, minf((size.x - 12) / columns, (size.y - HEADING) / (span + 1.8)))
+	var cell := minf(CELL, minf((size.x - 12) / columns, (size.y - HEADING) / (span + VERTICAL_ROOM)))
 	var middle := Vector2(size.x / 2.0, (size.y + HEADING) / 2.0)
 	var origin := middle - Vector2((columns + 1) / 2.0, StageLayout.TILT + span / 2.0 - 0.4) * cell
 	_plan = {"origin": origin, "cell": cell}
 	for robot in _robots:
 		robot.cell_size = cell
-		robot.to_screen = _point
+		# At a bend use the toy's original scale, slightly forward on the tile so the next tile shows.
+		robot.scale = Vector2.ONE / RobotView.SIZE if rows > 1 else Vector2.ONE
+		robot.to_screen = _robot_point
 		robot.refresh()
 	queue_redraw()
 
 
 func _point(at: Vector2) -> Vector2:
 	return StageLayout.point(_plan, at)
+
+
+func _robot_point(at: Vector2) -> Vector2:
+	return _point(at) + Vector2.DOWN * _plan.cell * 0.13 if _world.height > 3 else _point(at)
 
 
 func _draw() -> void:

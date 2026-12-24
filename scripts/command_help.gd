@@ -160,7 +160,8 @@ static func world(label: String, map: int) -> GridWorld:
 
 ## A line with an error may be incomplete. Find the first familiar piece from left to right.
 static func label_in(line: String, index: int) -> String:
-	var literals := RegEx.create_from_string("#.*|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"")
+	# A missing closing quote still makes the rest of the line a string.
+	var literals := RegEx.create_from_string("#.*|'(?:\\\\.|[^'\\\\])*'?|\"(?:\\\\.|[^\"\\\\])*\"?")
 	var code := literals.sub(line, " ", true)
 	var found := ""
 	var first := code.length()
@@ -184,7 +185,8 @@ static func _pattern(label: String) -> String:
 		"n += 1": return "\\bn\\s*\\+="
 		"is not None": return "\\bis\\s+not\\s+None\\b"
 		"{}": return "\\{\\s*\\}"
-		"d[키]": return "\\b\\w+\\s*\\["
+		"d[키]": return "\\b(?!(?:%s)\\b)[^\\W\\d]\\w*\\[" % "|".join(CodeInterpreter.KEYWORDS)
 		".get(키, 0)": return "\\.get\\s*\\("
 		".items()": return "\\.items\\s*\\("
-	return "\\b%s\\s*\\(" % label.trim_suffix("()")
+	# A bare command is a common mistake: the student forgot its parentheses.
+	return "\\b%s\\b(?!\\s*=)" % label.trim_suffix("()")
