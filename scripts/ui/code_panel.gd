@@ -2,7 +2,8 @@ class_name CodePanel
 extends Control
 ## The code editor on its dark blue sheet, with the marks of the running and the wrong line, the
 ## completion list, and the newest log entry on the last line. A command card can leave a part of its
-## snippet selected (the "slot"), which the next card or the player's typing fills.
+## snippet selected (the "slot"), which the next card or the player's typing fills. A card that continues a
+## value (see _continues) goes behind the slot, or behind what a card has just filled it with.
 
 ## The player (or insert()) changed the code. Not for a text the game puts in.
 signal code_changed
@@ -55,6 +56,7 @@ var text: String:
 		edit.text = value
 		edit.clear_undo_history()
 		_slot = {}
+		_filled = {}
 		_flash_line = -1
 		# The caret goes behind the last words, where the next card belongs.
 		var last := edit.get_line_count() - 1
@@ -71,6 +73,7 @@ var editable: bool:
 		if not value:
 			edit.cancel_code_completion()
 			_slot = {}
+			_filled = {}
 		edit.editable = value
 		edit.auto_brace_completion_highlight_matching = value
 var edit := CodeEdit.new()
@@ -81,7 +84,10 @@ var _running_line: int = -1
 var _error_line: int = -1
 var _result: Variant = null  # true or false at the end of the running line
 var _log_height: float = LOG
-var _slot: Dictionary = {}  # {"line", "from", "to", "text"} of the part that waits for a card
+var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the part that waits for a card
+## {"line", "column"} behind what has just filled a slot and {"caret"} where that card left it. Empty after
+## anything else.
+var _filled: Dictionary = {}
 var _inserting: bool = false  # insert() is changing the text, not the player
 var _card_version: int = -1  # of the text as the last card left it
 var _flash_line: int = -1
@@ -213,9 +219,10 @@ func set_folded(folded: bool) -> void:
 
 ## Puts a command card into the code: into the line, or as lines of their own with the indentation of the
 ## line the caret is in, one level more below a line that ends in ":". `slot` is the part of the snippet
-## that is left selected. While a slot waits, a card for the line replaces it ("not" goes in front of it) and
-## the caret goes on to the body line; a card with lines of its own leaves it as it is and goes into the body.
-## One press is one step of undo.
+## that is left selected. While a slot waits, a card for the line replaces it and the caret goes on to the
+## body line. A card that continues a value goes behind it instead, also as the first card after it was
+## filled, and "not" goes in front of a condition (over any other slot it does nothing). A card with lines of
+## its own leaves the slot as it is and goes into the body. One press is one step of undo.
 func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	if not edit.editable:
 		return
@@ -224,20 +231,30 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	edit.cancel_code_completion()  # its options are for the text of before
 	edit.remove_secondary_carets()
 	var waiting := slot_text() != ""
+	var continues := inline and _continues(snippet)
+	var behind: Dictionary = _filled if continues and _just_filled() else {}
+	_filled = {}
 	var first := -1  # the first line the card wrote in
 	_inserting = true
 	edit.begin_complex_operation()
 	if not inline:
 		if waiting:
-			_go_to_body()
+			_go_below(_slot["line"])
 		edit.deselect()
 		first = _insert_lines(snippet, slot)
+	elif waiting and continues:
+		first = _slot["line"]
+		_go_on_behind(first, _slot["to"], snippet)
+	elif not behind.is_empty():
+		first = behind["line"]
+		_go_on_behind(first, behind["column"], snippet)
 	elif waiting and snippet == "not ":
-		first = _negate_slot()
+		if _slot["condition"]:
+			first = _negate_slot()
 	elif waiting:
 		first = _slot["line"]
 		edit.insert_text_at_caret(snippet)
-		_go_to_body()
+		_fill_ends(first)
 	else:
 		first = edit.get_selection_from_line() if edit.has_selection() else edit.get_caret_line()
 		edit.insert_text_at_caret(snippet)
@@ -287,22 +304,47 @@ func _insert_lines(snippet: String, slot: String) -> int:
 		line += 1
 	edit.insert_text_at_caret(snippet.replace("\n", "\n" + indent))
 	if slot != "":
-		_select_slot(line, edit.get_line(line).rfind(slot), slot)
+		var condition: bool = ["if ", "elif ", "while "].any(func(word: String) -> bool: return snippet.begins_with(word))
+		_select_slot(line, edit.get_line(line).rfind(slot), slot, condition)
 	return line
 
 
-func _select_slot(line: int, from: int, part: String) -> void:
-	_slot = {"line": line, "from": from, "to": from + part.length(), "text": part}
+func _select_slot(line: int, from: int, part: String, condition: bool) -> void:
+	_slot = {"line": line, "from": from, "to": from + part.length(), "text": part, "condition": condition}
 	edit.select(line, from, line, from + part.length())
 
 
-## To the end of the line under the slot's, which the snippet with the slot has made.
-func _go_to_body() -> void:
-	var line: int = _slot["line"] + 1
+## To the end of the line under `header`, the body line that the snippet with the slot has made.
+func _go_below(header: int) -> void:
+	_slot = {}
+	edit.deselect()
+	edit.set_caret_line(header + 1)
+	edit.set_caret_column(edit.get_line(header + 1).length())
+
+
+## The caret stands behind what fills the slot of `line`: it goes to the body, and remembers this place.
+func _fill_ends(line: int) -> void:
+	var column := edit.get_caret_column()
+	_go_below(line)
+	_filled = {"line": line, "column": column, "caret": Vector2i(edit.get_caret_column(), edit.get_caret_line())}
+
+
+## A card that continues a value, behind the one that ends at `column`. A blank at its end waits for a value
+## there; else the caret goes on to the body, and one more such card may follow.
+func _go_on_behind(line: int, column: int, snippet: String) -> void:
 	_slot = {}
 	edit.deselect()
 	edit.set_caret_line(line)
-	edit.set_caret_column(edit.get_line(line).length())
+	edit.set_caret_column(column)
+	edit.insert_text_at_caret(snippet)
+	if not snippet.ends_with(" "):
+		_fill_ends(line)
+
+
+## Nothing was typed, undone or moved since a card filled a slot.
+func _just_filled() -> bool:
+	return not _filled.is_empty() and edit.get_caret_count() == 1 and not edit.has_selection() \
+			and Vector2i(edit.get_caret_column(), edit.get_caret_line()) == _filled["caret"]
 
 
 ## "not " in front of the condition, which stays selected. Returns the line, -1 when there was a "not" already.
@@ -315,8 +357,13 @@ func _negate_slot() -> int:
 	edit.deselect()
 	edit.set_caret_column(from)
 	edit.insert_text_at_caret("not ")
-	_select_slot(line, from + 4, part)
+	_select_slot(line, from + 4, part, true)
 	return line
+
+
+## A snippet that goes on from a value (" // ", ".items()", "[::-1]") rather than being one.
+static func _continues(snippet: String) -> bool:
+	return snippet.begins_with(" ") or snippet.begins_with(".") or snippet == "[::-1]"
 
 
 ## True when the line ends in ":", not counting blanks and a comment.
@@ -346,6 +393,7 @@ func _on_lines_edited(from: int, to: int) -> void:
 	if _inserting:
 		return
 	_slot = {}
+	_filled = {}
 	# Lines that come or go at or above the lit one would move the light to another line.
 	if from != to and mini(from, to) <= _flash_line:
 		_flash_line = -1
@@ -355,6 +403,8 @@ func _on_lines_edited(from: int, to: int) -> void:
 func _on_caret_changed() -> void:
 	if slot_text() == "":
 		_slot = {}
+	if not _just_filled():
+		_filled = {}
 
 
 ## Enter and Tab would write over a waiting part: they keep it and go on to the body line.
@@ -364,7 +414,7 @@ func _on_edit_input(event: InputEvent) -> void:
 		return
 	if not key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_BACKTAB] or completing() or slot_text() == "":
 		return
-	_go_to_body()
+	_go_below(_slot["line"])
 	edit.accept_event()
 
 

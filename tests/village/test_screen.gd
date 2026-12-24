@@ -29,6 +29,7 @@ func run(t: SceneTree) -> void:
 	await test_slots(t)
 	await test_slot_keys(t)
 	await test_slot_ends(t)
+	await test_slot_continues(t)
 	await test_card_lines(t)
 	await test_flash(t)
 	await test_marks(t)
@@ -620,6 +621,89 @@ func test_flash(t: SceneTree) -> void:
 	t._expect(code.flashed_line() == -1, "flash: not in another text")
 
 
+## A card that continues a value goes behind it instead of over it, and "not" only turns a condition around.
+func test_slot_continues(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	var continuing: Array = []
+	for groups: Dictionary in [CommandCards.PALETTE, CommandCards.PALETTE_MORE]:
+		for cards: Array in groups.values():
+			for card: Array in cards:
+				if card[4] and CodePanel._continues(card[1]) and not card[0] in continuing:
+					continuing.append(card[0])
+	continuing.sort()
+	var expected: Array = ["//", "%", ".append()", "is not None", ".get(키, 0)", ".items()", "[::-1]", ".lower()", ".add()", "not in",
+			"% 26", ".isdigit()", "... if 조건]", ".most_common(1)", ".appendleft()", ".popleft()"]
+	expected.sort()
+	t._expect(continuing == expected, "continues: the cards %s" % [continuing])
+	# Over a waiting part.
+	await _cards_give(t, "", ["if ...:", "is not None"], "if is_blocked() is not None:\n    ")
+	t._expect(code.slot_text() == "" and edit.get_caret_line() == 1 and edit.get_caret_column() == 4, "continues: then the body")
+	await _cards_give(t, "", ["repeat N:", "//"], "repeat 3 // :\n    ")
+	t._expect(code.slot_text() == "" and edit.get_caret_line() == 0 and edit.get_caret_column() == 12,
+			"continues: a blank at the end waits for a value -> %d" % edit.get_caret_column())
+	# Right after a card filled the part.
+	await _cards_give(t, "", ["if ...:", "item_here()", "is not None", "pick()"], "if item_here() is not None:\n    pick()")
+	await _cards_give(t, "", ["if ...:", "n", "%"], "if n % :\n    ")
+	t._expect(edit.get_caret_line() == 0 and edit.get_caret_column() == 7, "continues: behind the %% -> %d" % edit.get_caret_column())
+	await _cards_give(t, "", ["if ...:", "n", "%", "pick()"], "if n % :\n    pick()")
+	await _cards_give(t, "", ["if ...:", "n", "%", "n"], "if n % n:\n    ")
+	await _cards_give(t, "", ["for x in 목록:", "{}", ".items()", "[::-1]", "move()"], "for step in {}.items()[::-1]:\n    move()")
+	await _cards_give(t, "", ["if ...:", "is not None", ".lower()"], "if is_blocked() is not None.lower():\n    ")
+	await _cards_give(t, "", ["if ...:", "not", "on_apple()", "is not None"], "if not on_apple() is not None:\n    ")
+	await _cards_give(t, "move()\nmove()", ["if ...:", "n", ".lower()"], "move()\nmove()\nif n.lower():\n    ")
+	# One press is still one step of undo.
+	await _cards_give(t, "", ["if ...:", "n", "%"], "if n % :\n    ")
+	edit.undo()
+	t._expect(code.text == "if n:\n    ", "continues: undo -> %s" % [code.text])
+	# Anything in between, and the card goes to the caret.
+	await _cards_give(t, "", ["if ...:", "item_here()", "pick()", "is not None"], "if item_here():\n    pick() is not None")
+	await _start(t)
+	_card("if ...:")
+	_card("n")
+	await _type(t, "a")
+	_key(t, KEY_BACKSPACE)
+	await t.process_frame
+	_card("is not None")
+	t._expect(code.text == "if n:\n     is not None", "continues: not after typing -> %s" % [code.text])
+	await _start(t)
+	_card("if ...:")
+	_card("n")
+	edit.undo()
+	edit.redo()
+	_card("is not None")
+	t._expect(not code.text.begins_with("if n is not None"), "continues: not after undo -> %s" % [code.text])
+	await _start(t)
+	_card("if ...:")
+	_card("n")
+	await t.process_frame
+	edit.set_caret_column(0)
+	await t.process_frame
+	edit.set_caret_column(4)
+	_card("is not None")
+	t._expect(code.text == "if n:\n     is not None", "continues: not after the caret moved -> %s" % [code.text])
+	await _start(t)
+	_card("if ...:")
+	_card("n")
+	_screen.set_running(true, false)
+	_screen.set_running(false, false)
+	_card("is not None")
+	t._expect(code.text == "if n:\n     is not None", "continues: not after a run -> %s" % [code.text])
+	# "not" over a number or a list does nothing, and the part keeps waiting.
+	for case: Array in [["repeat N:", "3"], ["for i in range(3):", "3"], ["for x in 목록:", "route()"], ["for tx, ty in 목록:", "treasure_map()"]]:
+		await _start(t)
+		_card(case[0])
+		var before := code.text
+		_card("not")
+		t._expect(code.text == before and code.slot_text() == case[1], "not: nothing over %s -> %s" % [case[0], [code.text]])
+	for label: String in ["if ...:", "elif ...:", "while ...:"]:
+		await _start(t)
+		_card(label)
+		_card("not")
+		t._expect(code.text.contains(" not "), "not: turns around %s -> %s" % [label, [code.text]])
+
+
 func test_marks(t: SceneTree) -> void:
 	_open(24)
 	var code := _screen.code
@@ -1004,6 +1088,13 @@ func test_contrast(t: SceneTree) -> void:
 	for kind in CodePanel.LOG_COLORS:
 		pairs["log " + kind] = [CodePanel.LOG_COLORS[kind], Paper.CODE_BG]
 		pairs["history " + kind] = [ValueStrip.LOG_COLORS[kind], Paper.PAPER]
+	# A selected part is read on the selection color, whatever the color of its words.
+	var selected := Paper.CODE_BG.blend(Paper.theme().get_color("selection_color", "CodeEdit"))
+	for kind in CommandCards.KINDS:
+		pairs[kind + " selected"] = [Paper.CODE_KIND[kind], selected]
+	pairs["code selected"] = [Paper.CODE_TEXT, selected]
+	pairs["comment selected"] = [CodePanel.COMMENT, selected]
+	t._expect(Paper.contrast(selected, Paper.CODE_BG) >= 1.3, "contrast: the selection shows %.2f" % Paper.contrast(selected, Paper.CODE_BG))
 	for pair in pairs:
 		var ratio := Paper.contrast(pairs[pair][0], pairs[pair][1])
 		if pair == "on the run button":

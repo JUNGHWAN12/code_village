@@ -20,6 +20,8 @@ const MARKER_HTML: String = "#FBDF86"
 const MARKER := Color(MARKER_HTML)
 const RUN_LINE := Color("#4A4A3E")
 const RUN_EDGE := Color("#FFC83D")
+## Behind selected code. Dark enough for every color of the code, and violet so that it shows on the blue.
+const SELECTION := Color("#54276E")
 ## Letters in the code editor, by kind of command.
 const CODE_KIND: Dictionary = {
 	CommandCards.COMMAND: Color("#7DE8D8"),
@@ -117,7 +119,7 @@ static func theme() -> Theme:
 		out.set_color("font_color", type, CODE_TEXT)
 		out.set_color("font_placeholder_color", type, LINE_NO)
 		out.set_color("caret_color", type, RUN_EDGE)
-		out.set_color("selection_color", type, Color(CODE_KIND[CommandCards.CHECK], 0.3))
+		out.set_color("selection_color", type, SELECTION)
 		# Read-only while a program runs, and it must look the same then.
 		out.set_color("font_uneditable_color" if type == "LineEdit" else "font_readonly_color", type, CODE_TEXT)
 		var box := _margins(_flat(CODE_BG, 7), 12, 6)
