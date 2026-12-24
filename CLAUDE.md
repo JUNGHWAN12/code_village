@@ -83,6 +83,7 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   success) for `Levels.ALL[i]`; failure lines come from the speaker's style in `FAIL`, lines about a missed star from
   `STAR` (`Dialogue.star_hint`; a level can set its own in `star_hints`). The intro lines are not shown yet.
 - `success` is said for every solution, also a long one: nothing in it about the number of lines or the way it was solved.
+  It is said on every map too: no thing, number, direction or person that differs per map (also in intro and hints).
 - All of it appears in one place, `RequestPanel.say(label, text, mood)`: "힌트 1/3", "다시 볼까요", "부탁 해결".
   `[code]` in the text becomes the code font (`Paper.rich()`). The face there and the villager on the lawn follow
   each other: set the mood of one of them. Moods: `VillagerView.MOODS`.

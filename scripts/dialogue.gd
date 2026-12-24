@@ -321,7 +321,7 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"who": "igor",
-		"intro": ["내 말들이 길을 왔다 갔다 하는군.", "부딪히면 Blocked 오류가 나지. 잡아서 잠깐 기다렸다 가게."],
+		"intro": ["내 말이 길을 왔다 갔다 하는군.", "부딪히면 Blocked 오류가 나지. 잡아서 잠깐 기다렸다 가게."],
 		"hints": ["[code]try: move()[/code] 를 해 보고, [code]except Blocked:[/code] 에서 [code]wait()[/code] 하게.", "기다리는 동안 말이 한 칸 지나가지. 그다음에 다시 가면 돼."],
 		"success": "말이 오가는 길을 무사히 지나왔군. 훌륭해!",
 	},
@@ -340,9 +340,9 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"who": "anna",
-		"intro": ["처음 보는 로봇이네요!", "제 이름이 궁금하면 [code]input(\"이름이 뭐예요? \")[/code] 으로 물어봐 주세요. 대답해 줄게요."],
-		"hints": ["[code]name = input(\"이름이 뭐예요? \")[/code] 하면 제 대답이 name 에 담겨요.", "인사는 [code]say(f\"어서 오세요, {name}님!\")[/code] 처럼요."],
-		"success": "제 이름을 기억해 줬군요! 반가워요.",
+		"intro": ["처음 보는 손님이 오셨어요!", "손님 이름은 [code]input(\"이름이 뭐예요? \")[/code] 으로 물어봐 주세요. 대답해 주실 거예요."],
+		"hints": ["[code]name = input(\"이름이 뭐예요? \")[/code] 하면 손님의 대답이 name 에 담겨요.", "인사는 [code]say(f\"어서 오세요, {name}님!\")[/code] 처럼요."],
+		"success": "손님 이름을 불러 드렸군요! 손님도 반가워하세요.",
 	},
 	{
 		"who": "boris",
@@ -390,7 +390,7 @@ const LEVELS: Array[Dictionary] = [
 		"who": "natasha",
 		"intro": ["시장에 내다 팔 채소를 담아 주세요.", "어떤 채소가 가장 많이 담겼는지 알려 주면 그걸 앞에 진열할게요."],
 		"hints": ["[code]Counter([\"a\", \"b\", \"a\"])[/code] 는 [code]Counter({'a': 2, 'b': 1})[/code] 예요.", "[code].most_common(1)[0][0][/code] 이 가장 많은 것의 이름이에요."],
-		"success": "당근이 제일 많았군요! 아니, 맞게 알려 주셨네요. 고마워요!",
+		"success": "제일 많은 채소를 맞게 알려 주셨네요. 맨 앞에 진열할게요. 고마워요!",
 	},
 	{
 		"who": "petra",

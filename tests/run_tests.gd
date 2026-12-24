@@ -105,6 +105,31 @@ func _scripts(folder: String) -> PackedStringArray:
 	return found
 
 
+## What the villager says about a thing, a person or a number that is not the same on every map of the level.
+func _untrue_on_a_map(level: Dictionary, words: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var maps := Levels.maps(level)
+	var said := " ".join(words["intro"] + words["hints"] + [words["success"]])
+	for letter: String in ["A", "C", "K"]:
+		var item: String = {"A": "사과", "C": "당근", "K": "옥수수"}[letter]
+		var everywhere := maps.all(func(map: Array) -> bool: return letter in "".join(map))
+		if item in words["success"] and (not everywhere or level.get("report") == "most"):
+			out.append(item)
+	if maps.size() > 1:
+		for key: String in ["customers", "input_lists", "mailbox_lists", "house_lists"]:
+			for value: Variant in level.get(key, []):
+				for name: Variant in (value if value is Array else [value]):
+					# Numbers and short codes stand in examples too.
+					if name is String and name.length() > 1 and name.unicode_at(0) >= 0xAC00 and name in said:
+						out.append(name)
+	# The guest who answers is somebody else on every map, so it cannot be the villager.
+	if "{in0}" in level.get("speech", "") and ("제 이름" in said or "제 대답" in said):
+		out.append("제 이름")
+	if "말들" in said and maps.any(func(map: Array) -> bool: return "".join(map).count("H") == 1):
+		out.append("말들")
+	return out
+
+
 func _run_village(path: String) -> void:
 	print("== %s ==" % path.get_file())
 	var scr := load(path) as GDScript
@@ -560,6 +585,8 @@ except Oops:
 		# Said for every solution, also a long one or one without what the level teaches.
 		var claims := ["줄로", "줄 만에", "줄이면", "한 번에", "반복으로", "연장을", "놀라게 하지"].filter(func(claim: String) -> bool: return claim in d["success"])
 		_expect(claims.is_empty(), "dialogue %d: the words after success are true for every solution %s" % [i + 1, claims])
+		var wrong := _untrue_on_a_map(Levels.ALL[i], d)
+		_expect(wrong.is_empty(), "dialogue %d: the words are true on every map %s" % [i + 1, wrong])
 	for style in Dialogue.FAIL:
 		for kind in ["apples", "goal", "error", "other", "order", "report", "rule", "speech"]:
 			_expect(Dialogue.FAIL[style].has(kind), "fail style %s has %s" % [style, kind])
