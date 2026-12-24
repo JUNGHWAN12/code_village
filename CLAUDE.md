@@ -20,6 +20,10 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `value_view.gd` (`ValueView`) fits and draws what the robot remembers, in any width. `level_list.gd` is
   the list behind [지도]. `paper.gd` has colors, fonts, theme, pencil lines and `rich()` (text with code and marker);
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
+- Of all sheets (result, new-command card, book, one kind of cards, all values, level list) only one is open:
+  `LevelScreen.share(sheet)` makes a new one take part, `close_sheets()` closes them. The code gets the focus back.
+- `press_guard.gd` (`PressGuard`, the last node of `Main`): the second press of a double-click and the repeats of a held
+  Enter do nothing to what the first press has opened, closed or started. `test_sheets.gd` tests it with real events.
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out
   where everything stands (no drawing), `board_parts.gd` (`BoardParts`) has what is drawn on the lawn (things
   standing up, path boards, goal rings, wheel tracks), `map_things.gd` (`MapThings`) what only some levels have (the

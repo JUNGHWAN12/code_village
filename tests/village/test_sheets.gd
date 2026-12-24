@@ -1,0 +1,525 @@
+extends RefCounted
+## The sheets over the level screen and what a press does while they come and go, in the real scene and only
+## with real events. Saves only inside user://test_sheets/.
+
+const ROOT := "user://test_sheets"
+const NOT_SAVED := "저장하지 못했어요. 선생님께 알려 주세요."
+const NAMES := "alpha beta gamma delta epsilon zeta eta theta iota kappa lambdaa mu nu xi omicron pi rho sigma tau upsilon"
+const STEP_1 := 0  # indexes of levels 1 to 4, 6 and 24
+const STEP_2 := 1
+const STEP_3 := 2
+const STEP_4 := 3
+const STEP_6 := 5
+const STEP_24 := 23
+
+var _main: Control
+var _screen: LevelScreen
+var _edit: CodeEdit
+
+
+func run(t: SceneTree) -> void:
+	RobotView.new().free()
+	for name: String in RobotView._pictures:
+		RobotView._picture(name)  # they load in the background, which must not end in the middle
+	var window := t.root.size
+	var smallest := t.root.min_size
+	var title := t.root.title
+	t.root.size = Vector2i(1600, 900)
+	_wipe(ROOT)
+	await test_list_keeps_the_keys(t)
+	await test_list_gives_the_focus_back(t)
+	await test_result_and_values(t)
+	await test_kind_and_book(t)
+	await test_one_sheet(t)
+	await test_double_click_on_next(t)
+	await test_double_click_on_run(t)
+	await test_double_click_on_openers(t)
+	await test_double_click_beside(t)
+	await test_double_click_on_cards(t)
+	await test_held_enter_on_next(t)
+	await test_held_run_key(t)
+	await test_one_message(t)
+	await test_empty_block(t)
+	await _close()
+	_wipe(ROOT)
+	t._expect(not DirAccess.dir_exists_absolute(ROOT), "sheets: the test folder is gone")
+	t.root.size = window
+	t.root.min_size = smallest
+	t.root.title = title
+	await t.process_frame
+	t.done()
+
+
+# --- Helpers --------------------------------------------------------------------
+
+
+func _start(t: SceneTree, folder: String, index: int, code: String = "", seen: bool = true) -> void:
+	await _close()
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.progress = Progress.new(ROOT.path_join(folder))
+	t.root.add_child(_main)
+	_screen = _main.screen
+	_edit = _screen.code.edit
+	_main._sfx.muted = true
+	_screen.speed = 10.0
+	if seen:
+		_main.progress.set_seen_card(index)
+	_main.open_level(index)
+	if seen:
+		_screen.book.close()
+	if code != "":
+		_screen.code.text = code
+	await t.process_frame
+
+
+func _close() -> void:
+	if _main != null:
+		var t := _main.get_tree()
+		_main.queue_free()
+		_main = null
+		await t.process_frame
+
+
+func _solution(index: int) -> String:
+	return Levels.ALL[index]["solution"]
+
+
+func _until_done(t: SceneTree) -> void:
+	var limit := Time.get_ticks_msec() + 20000
+	while (_main._running or _main._replay_pending) and Time.get_ticks_msec() < limit:
+		await t.process_frame
+
+
+## One press and release. `twice`: the second one of a double-click.
+func _click(t: SceneTree, on: Variant, twice: bool = false) -> void:
+	var at: Vector2 = on.get_global_rect().get_center() if on is Control else on
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.double_click = twice and down
+		click.position = at
+		click.global_position = at
+		t.root.push_input(click, true)
+
+
+func _double_click(t: SceneTree, on: Variant) -> void:
+	var at: Vector2 = on.get_global_rect().get_center() if on is Control else on
+	_click(t, at)
+	await t.process_frame
+	await t.process_frame
+	_click(t, at, true)
+	await t.process_frame
+
+
+func _key(t: SceneTree, key: Key, down: bool, echo: bool = false, ctrl: bool = false, shift: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.unicode = 32 if key == KEY_SPACE else (key + 32 if key >= KEY_A and key <= KEY_Z else 0)
+	event.pressed = down
+	event.echo = echo
+	event.ctrl_pressed = ctrl
+	event.shift_pressed = shift
+	t.root.push_input(event, true)
+
+
+func _press(t: SceneTree, key: Key, ctrl: bool = false, shift: bool = false) -> void:
+	_key(t, key, true, false, ctrl, shift)
+	_key(t, key, false, false, ctrl, shift)
+
+
+func _focus(t: SceneTree) -> Control:
+	return t.root.gui_get_focus_owner()
+
+
+func _row(index: int) -> Button:
+	for row: Button in _main._list._rows.get_children():
+		if row.text == Levels.title(index):
+			return row
+	return null
+
+
+## The sheets that are open now.
+func _open_sheets() -> Array[String]:
+	var out: Array[String] = []
+	var all := {"result": _screen.result, "values": _screen.values.all_sheet(), "kind": _screen.cards._sheet, "list": _main._list}
+	for name: String in all:
+		if all[name].is_visible_in_tree():
+			out.append(name)
+	if _screen.book.visible:
+		out.append(_screen.book.showing())
+	return out
+
+
+func _log() -> String:
+	return _screen.values.history_text()
+
+
+func _runs() -> int:
+	return _log().count("실행!") + _log().count("한 단계씩")
+
+
+func _saved(folder: String, index: int) -> String:
+	var p := Progress.new(ROOT.path_join(folder))
+	p.open_student(p.students()[0]["id"])
+	return p.code(index)
+
+
+func _wipe(path: String) -> void:
+	if not path.begins_with(ROOT) or not DirAccess.dir_exists_absolute(path):
+		return
+	for folder in DirAccess.get_directories_at(path):
+		_wipe(path.path_join(folder))
+	for file in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
+
+
+## 20 values, more than the strip has room for, and the way to the goal of level 1.
+func _many_values() -> String:
+	var lines: Array[String] = []
+	for name in NAMES.split(" "):
+		lines.append("%s = %d" % [name, (lines.size() + 1) * 111])
+	return "\n".join(lines) + "\n" + _solution(STEP_1)
+
+
+func _demo_plays() -> bool:
+	return _screen.book._page._board._host != null
+
+
+# --- The level list -------------------------------------------------------------
+
+
+func test_list_keeps_the_keys(t: SceneTree) -> void:
+	await _start(t, "keys", STEP_6, "", false)
+	t._expect(_screen.book.showing() == "card", "sheets: level 6 shows its new command")
+	var before: String = _screen.code.text
+	var run_id: int = _main._run_id
+	_click(t, _screen._list)
+	t._expect(_open_sheets() == ["list"] and _focus(t) == _row(STEP_6), "sheets: the list opens with the focus on the level's row")
+	_press(t, KEY_M)
+	_press(t, KEY_BACKSPACE)
+	for key: Key in [KEY_F5, KEY_F6, KEY_F7]:
+		_press(t, key)
+	_press(t, KEY_ENTER, true)
+	t._expect(_screen.code.text == before and _open_sheets() == ["list"] and _main._run_id == run_id, "sheets: keys do not reach the code behind the list")
+	for key: Array in [[KEY_TAB, false], [KEY_TAB, true], [KEY_DOWN, false], [KEY_UP, false], [KEY_LEFT, false], [KEY_RIGHT, false]]:
+		var inside := true
+		var seen := {}
+		for i in 14:
+			_press(t, key[0], false, key[1])
+			inside = inside and _focus(t) != null and _main._list.is_ancestor_of(_focus(t))
+			seen[_focus(t)] = true
+		t._expect(inside, "sheets: %s stays in the list" % OS.get_keycode_string(key[0]))
+		if not key[0] in [KEY_LEFT, KEY_RIGHT]:
+			t._expect(seen.size() == 10, "sheets: and reaches nine rows and the button -> %d" % seen.size())
+	t._expect(_main._run_id == run_id and _screen.code.text == before, "sheets: nothing ran, nothing was written")
+	_row(STEP_6).grab_focus()
+	_press(t, KEY_DOWN)
+	_press(t, KEY_ENTER)
+	t._expect(_main._level_index == STEP_6 + 1 and _open_sheets() != ["list"] and _edit.has_focus(), "sheets: arrow and Enter choose a level")
+	t._expect(_saved("keys", STEP_6) == before, "sheets: the program of level 6 is as it was -> %s" % [_saved("keys", STEP_6)])
+
+
+func test_list_gives_the_focus_back(t: SceneTree) -> void:
+	await _start(t, "back", STEP_1, _solution(STEP_1))
+	for way: String in ["button", "result"]:
+		for end: String in ["Esc", "close", "beside", "row"]:
+			_main.open_level(STEP_1)
+			_screen.code.text = _solution(STEP_1)
+			if way == "result":
+				_click(t, _screen._fast)
+				await _until_done(t)
+				_click(t, _screen.result._list)
+			else:
+				_click(t, _screen._list)
+			t._expect(_open_sheets() == ["list"] and _focus(t) == _row(STEP_1), "sheets: the list by %s has the focus" % way)
+			var runs := _runs()
+			match end:
+				"Esc":
+					_press(t, KEY_ESCAPE)
+				"close":
+					_click(t, _main._list._close)
+				"beside":
+					_click(t, _screen._fast)
+				"row":
+					_click(t, _row(STEP_24))
+			t._expect(not _main._list.visible and _edit.has_focus(), "sheets: list by %s, ended by %s: the code has the focus" % [way, end])
+			t._expect(end == "row" or _runs() == runs, "sheets: and what lies under the press stays quiet")
+			_press(t, KEY_M)
+			t._expect(_screen.code.text.count("m") == (Levels.ALL[STEP_24]["starter"] if end == "row" else _solution(STEP_1)).count("m") + 1,
+					"sheets: the first letter arrives")
+			_screen.code.text = ""
+			_main.progress.set_code(STEP_24, Levels.ALL[STEP_24]["starter"])
+
+
+# --- One sheet at a time --------------------------------------------------------
+
+
+func test_result_and_values(t: SceneTree) -> void:
+	await _start(t, "values", STEP_1, _many_values())
+	_click(t, _screen._fast)
+	await _until_done(t)
+	t._expect(_open_sheets() == ["result"] and _screen.values._rest.visible, "sheets: solved, with more values than fit")
+	_click(t, _screen.values._rest)
+	t._expect(_open_sheets() == ["values"] and "upsilon = 2220" in _screen.values.all_text(), "sheets: all values take the place of the result %s" % [_open_sheets()])
+	var goal := Vector2(_main._world.goal)
+	t._expect(_screen.stage.robot(0).cell == goal and not _screen.values.fitted().is_empty(), "sheets: board and values stay as after the run")
+	_press(t, KEY_ESCAPE)
+	t._expect(_open_sheets().is_empty() and _screen.stage.robot(0).cell == goal and not _screen.values.fitted().is_empty() and _edit.has_focus(),
+			"sheets: Esc closes only the values, the code has the focus")
+	# The other order: open in the celebration, when the result comes.
+	_click(t, _screen._run)
+	while _main._running and _screen.stage.robot(0).face_kind != "happy":
+		await t.process_frame
+	_click(t, _screen.values._rest)
+	t._expect(_main._running and _open_sheets() == ["values"], "sheets: all values in the celebration")
+	await _until_done(t)
+	t._expect(_open_sheets() == ["result"] and _screen.result.next_button_focused(), "sheets: the result takes their place")
+	_click(t, _screen.result._list)
+	t._expect(_open_sheets() == ["list"], "sheets: and nothing is left behind the list")
+
+
+func test_kind_and_book(t: SceneTree) -> void:
+	await _start(t, "kind", STEP_6, "", false)
+	var cards: CardPanel = _screen.cards
+	_click(t, cards._fold)
+	t._expect(_open_sheets() == ["card"] and _demo_plays(), "sheets: folding leaves the new command")
+	_click(t, cards._cards[0])
+	t._expect(_open_sheets() == ["kind"] and not _demo_plays() and _main.progress.seen_card(STEP_6), "sheets: a kind takes its place, seen and stopped %s" % [_open_sheets()])
+	_press(t, KEY_ESCAPE)
+	t._expect(_open_sheets().is_empty() and _edit.has_focus(), "sheets: Esc closes the kind, the code has the focus")
+	_click(t, cards._book)
+	t._expect(_open_sheets() == ["book"], "sheets: the book")
+	_click(t, _screen.book._page.replay_button())
+	_click(t, cards._cards[1])
+	t._expect(_open_sheets() == ["kind"] and not _demo_plays(), "sheets: a kind takes the place of the book %s" % [_open_sheets()])
+	_click(t, cards._cards[0])
+	t._expect(_open_sheets() == ["kind"] and cards._sheet.opener == cards._cards[0], "sheets: another kind")
+	_click(t, cards._cards[0])
+	t._expect(_open_sheets().is_empty(), "sheets: the same kind again closes it")
+
+
+## Every sheet after every other one.
+func test_one_sheet(t: SceneTree) -> void:
+	await _start(t, "pairs", STEP_1, _many_values())
+	_click(t, _screen.cards._fold)
+	_click(t, _screen._fast)
+	await _until_done(t)
+	var ways := {
+		"result": func() -> void: _screen.result.open_result({"index": STEP_1, "next": STEP_2}),
+		"values": func() -> void: _screen.values._open_all(),
+		"kind": func() -> void: _screen.cards._cards[0].pressed.emit(),
+		"list": func() -> void: _screen.list_pressed.emit(),
+		"card": func() -> void: _screen.book.open_card(STEP_6),
+		"book": func() -> void: _screen.book.open_book(STEP_1),
+	}
+	var wrong: Array[String] = []
+	for first: String in ways:
+		for second: String in ways:
+			if first != second:
+				_screen.result.dismiss()
+				for sheet: PaperSheet in [_screen.values.all_sheet(), _screen.cards._sheet, _main._list._sheet, _screen.book]:
+					sheet.close()
+				ways[first].call()
+				ways[second].call()
+				if _open_sheets() != [second]:
+					wrong.append("%s, %s -> %s" % [first, second, _open_sheets()])
+	t._expect(wrong.is_empty(), "sheets: only the last one opened is there %s" % [wrong])
+
+
+# --- One press does one thing ---------------------------------------------------
+
+
+func test_double_click_on_next(t: SceneTree) -> void:
+	for pair: Array in [[STEP_3, STEP_4], [7, STEP_24]]:
+		await _start(t, "next", pair[0], _solution(pair[0]))
+		_click(t, _screen._fast)
+		await _until_done(t)
+		await _double_click(t, _screen.result._next)
+		t._expect(_main._level_index == pair[1] and _open_sheets() == ["card"] and _demo_plays() and not _main.progress.seen_card(pair[1]),
+				"sheets: a double-click on Next leaves the new command of %s" % Levels.title(pair[1]))
+		_click(t, _screen.stage.area.end - Vector2(20, 20))
+		t._expect(_open_sheets().is_empty() and _main.progress.seen_card(pair[1]), "sheets: a later press closes it")
+		_wipe(ROOT.path_join("next"))
+
+
+func test_double_click_on_run(t: SceneTree) -> void:
+	await _start(t, "twice", STEP_1, _solution(STEP_1))
+	for i in Levels.ALL.size():
+		if i != STEP_1:
+			_main.progress.add_stars(i, 1)
+	await _double_click(t, _screen._fast)
+	await _until_done(t)
+	t._expect(_runs() == 1 and _open_sheets() == ["result"] and _screen.result.title_text() == "모든 레벨 완료!",
+			"sheets: a double-click on the fast button is one run -> %d" % _runs())
+	_click(t, _screen._fast)
+	await _until_done(t)
+	t._expect(_runs() == 2, "sheets: a later press runs again")
+	# Right on the first map only: the second press must not take away the run that shows the other one.
+	await _start(t, "twice", STEP_6, "move()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\n")
+	_click(t, _screen._fast)
+	while _main._running:
+		await t.process_frame
+	_click(t, _screen._fast, true)
+	await t.process_frame
+	t._expect(_main._replay_pending and _runs() == 1, "sheets: a double-click leaves the replay of a hidden map")
+	await _until_done(t)
+	t._expect(_runs() == 2 and not _main._fast, "sheets: which then runs by itself")
+	# Step by step, two quick presses are two steps.
+	_screen.code.text = "move()\nmove()\nmove()"
+	await _double_click(t, _screen._step)
+	await t.create_timer(0.3).timeout
+	t._expect(_main._running and _main._run_commands == 2, "sheets: a double-click on the step button is two steps -> %d" % _main._run_commands)
+
+
+func test_double_click_on_openers(t: SceneTree) -> void:
+	await _start(t, "openers", STEP_1, _many_values())
+	await _double_click(t, _screen._list)
+	t._expect(_open_sheets() == ["list"], "sheets: a double-click opens the list")
+	await _double_click(t, _row(STEP_6))
+	t._expect(_main._level_index == STEP_6 and _open_sheets() == ["card"] and _edit.has_focus()
+			and _screen.code.text == String(Levels.ALL[STEP_6]["starter"]), "sheets: a double-click on a row only opens the level")
+	await _double_click(t, _screen.cards._book)
+	t._expect(_open_sheets() == ["book"], "sheets: a double-click opens the book")
+	_click(t, _screen.cards._book)
+	t._expect(_open_sheets().is_empty(), "sheets: the next press closes it")
+	_main.open_level(STEP_1)
+	await _double_click(t, _screen.cards._fold)
+	t._expect(_screen.cards.folded, "sheets: a double-click folds the cards")
+	await _double_click(t, _screen.cards._cards[0])
+	t._expect(_open_sheets() == ["kind"], "sheets: a double-click opens a kind")
+	await _double_click(t, _screen.cards._fold)
+	t._expect(not _screen.cards.folded and _screen.code.text == _many_values(), "sheets: a double-click unfolds and puts nothing in")
+	_click(t, _screen._fast)
+	await _until_done(t)
+	await _double_click(t, _screen.values._rest)
+	t._expect(_open_sheets() == ["values"], "sheets: a double-click opens all values")
+
+
+func test_double_click_beside(t: SceneTree) -> void:
+	await _start(t, "beside", STEP_3, _solution(STEP_3))
+	var villager := _screen.stage.villager.global_position - Vector2(0, 20)
+	for sheet: String in ["card", "result"]:
+		if sheet == "card":
+			_screen.book.open_card(STEP_3)
+		else:
+			_click(t, _screen._fast)
+			await _until_done(t)
+		t._expect(_open_sheets() == [sheet], "sheets: %s open" % sheet)
+		await _double_click(t, villager)
+		t._expect(_open_sheets().is_empty() and _main._hint_stage == 0, "sheets: a double-click beside the %s asks for no hint" % sheet)
+	_click(t, villager)
+	t._expect(_main._hint_stage == 1, "sheets: a later press does")
+
+
+func test_double_click_on_cards(t: SceneTree) -> void:
+	await _start(t, "cards", STEP_1, _solution(STEP_1))
+	for sheet: String in ["none", "card", "result"]:
+		_screen.code.text = _solution(STEP_1)
+		if sheet == "card":
+			_screen.book.open_card(STEP_6)
+		elif sheet == "result":
+			_click(t, _screen._fast)
+			await _until_done(t)
+		await _double_click(t, _screen.cards._cards[0])
+		t._expect(_screen.code.text.count("move()") == _solution(STEP_1).count("move()") + 2,
+				"sheets: a double-click on a command puts in two (%s)" % sheet)
+
+
+func test_held_enter_on_next(t: SceneTree) -> void:
+	for key: Key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		await _start(t, "held", STEP_2, _solution(STEP_2))
+		_click(t, _screen._fast)
+		await _until_done(t)
+		await t.create_timer(0.65).timeout
+		_key(t, key, true)
+		t._expect(_main._level_index == STEP_3 and _open_sheets() == ["card"], "sheets: %s goes to the next level" % OS.get_keycode_string(key))
+		var before: String = _screen.code.text
+		for i in 5:
+			_key(t, key, true, true)
+		t._expect(_screen.code.text == before and _open_sheets() == ["card"], "sheets: holding it writes nothing")
+		_key(t, key, false)
+		_key(t, key, true)
+		_key(t, key, true, true)
+		_key(t, key, false)
+		t._expect(_screen.code.text.length() == before.length() + 2, "sheets: pressed anew it writes, also held")
+		_screen.code.text = before
+		_wipe(ROOT.path_join("held"))
+	# The release goes to another window.
+	await _start(t, "held", STEP_2, _solution(STEP_2))
+	_click(t, _screen._fast)
+	await _until_done(t)
+	await t.create_timer(0.65).timeout
+	_key(t, KEY_ENTER, true)
+	var starter: String = _screen.code.text
+	_main.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_key(t, KEY_ENTER, true, true)
+	t._expect(_screen.code.text != starter, "sheets: the latch ends when the window loses the focus")
+
+
+## Ctrl+Enter held on code that ends at once.
+func test_held_run_key(t: SceneTree) -> void:
+	await _start(t, "run_key", STEP_3, "move(")
+	_edit.grab_focus()
+	_key(t, KEY_ENTER, true, false, true)
+	for ctrl: bool in [true, false]:
+		for i in 3:
+			_key(t, KEY_ENTER, true, true, ctrl)
+	_key(t, KEY_ENTER, false)
+	t._expect(_screen.code.text == "move(", "sheets: the held run key writes nothing -> %s" % [_screen.code.text])
+	_press(t, KEY_ENTER)
+	t._expect(_screen.code.text != "move(", "sheets: Enter writes again")
+
+
+# --- Messages -------------------------------------------------------------------
+
+
+func test_one_message(t: SceneTree) -> void:
+	for how: String in ["run", "step", "fast", "F5", "F6", "F7", "Ctrl+Enter"]:
+		await _start(t, "blocked", STEP_3, _solution(STEP_3), false)
+		t._expect(_open_sheets() == ["card"], "sheets: a new command before %s" % how)
+		# A folder where the unfinished file goes: nothing can be written.
+		var path: String = ROOT.path_join("blocked/students/%s.cfg.tmp" % _main.progress.student_id())
+		DirAccess.make_dir_recursive_absolute(path.path_join("x"))
+		match how:
+			"run": _click(t, _screen._run)
+			"step": _click(t, _screen._step)
+			"fast": _click(t, _screen._fast)
+			"Ctrl+Enter": _press(t, KEY_ENTER, true)
+			_: _press(t, OS.find_keycode_from_string(how))
+		await t.process_frame
+		if how in ["step", "F6"]:
+			_click(t, _screen._fast)
+		await _until_done(t)
+		await t.process_frame
+		t._expect(_open_sheets() == ["result"] and _log().count(NOT_SAVED) == 1, "sheets: %s with a failed save is one message -> %d" % [how, _log().count(NOT_SAVED)])
+		DirAccess.remove_absolute(path.path_join("x"))
+		DirAccess.remove_absolute(path)
+		await _close()
+		_wipe(ROOT.path_join("blocked"))
+
+
+func test_empty_block(t: SceneTree) -> void:
+	await _start(t, "empty", STEP_6)
+	var put_in := "들여쓴 줄에 실행할 명령을 넣어 주세요."
+	var indent := "':' 다음 줄은 한 칸 더 들여써야 해요 (스페이스 4칸)."
+	_screen.code.text = ""
+	for button: Button in _screen.cards._cards:
+		if button.text.begins_with("if "):
+			_click(t, button)
+	for more: String in ["", "    "]:
+		if more != "":  # else it would replace the selected condition
+			_edit.insert_text_at_caret(more)
+		_click(t, _screen._fast)
+		await _until_done(t)
+		t._expect(_screen.code.log_text().ends_with(put_in), "sheets: an empty block asks for a command -> %s" % _screen.code.log_text())
+	for code: String in ["if on_apple():\npick()", "if on_apple():", "if on_apple():\n", "repeat 2:\n    if on_apple():\n    pick()", "repeat 2:\n    if on_apple():\n    "]:
+		_screen.code.text = code
+		_click(t, _screen._fast)
+		await _until_done(t)
+		t._expect(_screen.code.log_text().ends_with(indent), "sheets: %s is not indented -> %s" % [code.c_escape(), _screen.code.log_text()])
+	_screen.code.text = "repeat 2:\n    if on_apple():\n        "
+	_click(t, _screen._fast)
+	t._expect(_screen.code.log_text().ends_with(put_in), "sheets: also in a block in a block")

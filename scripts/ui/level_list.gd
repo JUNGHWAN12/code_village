@@ -26,6 +26,8 @@ func _init() -> void:
 	_title.add_theme_font_size_override("font_size", 22)
 	_close.add_theme_font_size_override("font_size", 16)
 	_close.pressed.connect(_sheet.close)
+	_sheet.beside = self
+	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_rows.add_theme_constant_override("separation", 6)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -52,12 +54,31 @@ func open(numbers: Array, progress: Progress) -> void:
 	show()
 	_sheet.open()
 	_lay_out()
+	(current if current != null else _close).grab_focus()
 	if current != null:
 		_scroll.ensure_control_visible.call_deferred(current)
 
 
 func close() -> void:
 	_sheet.close()
+
+
+func sheet() -> PaperSheet:
+	return _sheet
+
+
+## No key gets to the screen behind the list. Esc has been taken by the sheet already.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not (event is InputEventKey and event.pressed):
+		return
+	var buttons: Array = _rows.get_children().filter(func(row: Button) -> bool: return not row.disabled) + [_close]
+	var at := buttons.find(get_viewport().gui_get_focus_owner())
+	if at >= 0 and event.is_action("ui_accept", true):
+		return  # for the button that has the focus
+	var back: bool = event.keycode in [KEY_UP, KEY_BACKTAB] or (event.keycode == KEY_TAB and event.shift_pressed)
+	if back or event.keycode in [KEY_TAB, KEY_DOWN]:
+		buttons[posmod(at + (-1 if back else 1), buttons.size())].grab_focus()
+	get_viewport().set_input_as_handled()
 
 
 func _choose(index: int) -> void:

@@ -376,6 +376,11 @@ func _open_kind(cards: Array[Dictionary], opener: Button) -> void:
 	_sheet.open()
 
 
+## The sheet with the cards of one kind.
+func kind_sheet() -> PaperSheet:
+	return _sheet
+
+
 func _pick(snippet: String, inline: bool, slot: String) -> void:
 	_sheet.close()
 	picked.emit(snippet, inline, slot)

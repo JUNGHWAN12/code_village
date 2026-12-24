@@ -31,10 +31,6 @@ func _init() -> void:
 
 
 func open() -> void:
-	if get_parent() != null:
-		for sibling in get_parent().get_children():
-			if sibling != self and sibling is PaperSheet and sibling.visible:
-				sibling.dismiss()
 	show()
 	opened.emit()
 

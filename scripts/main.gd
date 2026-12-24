@@ -17,6 +17,7 @@ const AUTOSAVE_SECONDS: float = 3.0  # after the last letter
 const RETRY_SECONDS: Array[float] = [3.0, 6.0, 12.0, 24.0]  # before each new try to write, then the last one again
 ## Typed alone in the editor and run: opens every level, or turns the locks back on.
 const TEST_COMMANDS: Dictionary = {"#unlock": true, "#lock": false}
+const NOT_INDENTED := "':' 다음 줄은"  # how CodeInterpreter begins the error for a missing block
 
 ## Can be set before this node enters the tree (tests); dev flags are ignored then.
 var progress: Progress
@@ -30,6 +31,7 @@ var _world := GridWorld.new()
 var _interp := CodeInterpreter.new()
 var _list := LevelList.new()
 var _sfx := Sfx.new()
+var _presses := PressGuard.new()
 
 var _running: bool = false  # until the run is judged and celebrated
 var _run_id: int = 0  # incremented on every run and level load, so an old celebration never shows its card
@@ -72,7 +74,7 @@ func _ready() -> void:
 		progress.open_all = not _dev_args.is_empty() and not _dev_args.has("locks")
 	progress.always_open = REVIEW_LEVELS
 	progress.save_failed.connect(_on_save_failed)
-	for part: Node in [screen, _list, _sfx]:
+	for part: Node in [screen, _list, _sfx, _presses]:
 		add_child(part)
 	_connect_screen()
 	_sfx.muted = bool(progress.setting("muted", false))
@@ -100,6 +102,10 @@ func _connect_screen() -> void:
 	screen.book_pressed.connect(_toggle_book)
 	screen.book.card_closed.connect(progress.set_seen_card)
 	screen.request.example_pressed.connect(_open_example)
+	screen.share(_list.sheet())
+	screen.sheet_opened.connect(_presses.on_opened)
+	screen.sheet_closed.connect(_presses.on_closed)
+	screen.cards.folded_changed.connect(_presses.on_opened)
 	_list.level_chosen.connect(open_level)
 
 
@@ -168,8 +174,7 @@ func open_level(index: int) -> void:
 
 func _load_level(index: int, show_card: bool = true) -> void:
 	_run_id += 1
-	screen.result.dismiss()
-	screen.book.close()
+	screen.close_sheets()
 	_started_on_level = false
 	_last_error.clear()
 	_save_code()
@@ -301,8 +306,9 @@ func start_run(step: bool, fast: bool = false) -> void:
 	if _running:
 		return
 	_save_warned = false  # before the book closes, which saves too
-	screen.result.dismiss()
-	screen.book.close()
+	screen.close_sheets()
+	if not step:  # two quick presses are two steps, but never two runs
+		_presses.on_opened()
 	_started_on_level = true
 	_example = ""
 	if _typed_command() in TEST_COMMANDS:
@@ -501,7 +507,10 @@ func _show_error(err: Dictionary) -> void:
 	if not screen.book.visible:
 		screen.code.edit.grab_focus()
 	screen.stage.robot(_talker).show_face("error")
-	_log("%d번째 줄: %s" % [line + 1, String(err.get("message", ""))], "error")
+	var message := String(err.get("message", ""))
+	if message.begins_with(NOT_INDENTED) and screen.code.has_empty_body(line):
+		message = "들여쓴 줄에 실행할 명령을 넣어 주세요."
+	_log("%d번째 줄: %s" % [line + 1, message], "error")
 	_sfx.play("fail")
 	# A wrong report() stops the run too; the villager should say what was wrong, not just the line.
 	if _world.reported != null and _world.failure().get("kind") == "report":
@@ -837,11 +846,12 @@ func _command(name: String, robot: int, args: Array) -> String:
 # --- Buttons and keys ---------------------------------------------------------
 
 func _on_run_pressed() -> void:
-	screen.book.close()
 	if not _running:
 		_replay_pending = false
-		start_run(false)
-	elif _interpreting and _step_mode:
+		start_run(false)  # closes the book itself
+		return
+	screen.book.close()
+	if _interpreting and _step_mode:
 		_step_mode = false
 		screen.set_running(true, false)
 		_log("이어서 실행해요.")
@@ -849,11 +859,12 @@ func _on_run_pressed() -> void:
 
 
 func _on_step_pressed() -> void:
-	screen.book.close()
 	if not _running:
 		_replay_pending = false
 		start_run(true)
-	elif _interpreting:
+		return
+	screen.book.close()
+	if _interpreting:
 		if _fast:  # else the robot would be drawn only now and then
 			_fast = false
 			_sync_visuals()
@@ -865,11 +876,11 @@ func _on_step_pressed() -> void:
 
 ## Runs without animations, or finishes the current run without them.
 func _on_fast_pressed() -> void:
-	screen.book.close()
 	if not _running:
 		_replay_pending = false
 		start_run(false, true)
 		return
+	screen.book.close()
 	_fast = true
 	_step_mode = false
 	screen.set_running(true, false)
@@ -901,7 +912,6 @@ func _on_hint_pressed() -> void:
 
 func _on_list_pressed() -> void:
 	if not _running:
-		screen.book.close()
 		_replay_pending = false
 		_list.open(REVIEW_LEVELS, progress)
 

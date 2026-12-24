@@ -15,6 +15,9 @@ signal hint_pressed
 signal book_pressed
 signal speed_changed(value: float)
 signal code_changed
+signal sheet_opened
+## `place` could not be pressed while the sheet was there.
+signal sheet_closed(place: Rect2)
 
 ## The places are those of a window of this size. What a window has more goes to the village and, in height,
 ## to the editor too.
@@ -53,6 +56,7 @@ var _mask: int = 0  # the stars earned
 var _lines: int = 0
 var _count: int = 0
 var _running: bool = false
+var _sheets: Array[PaperSheet] = []  # of these only one is open
 
 var _list := PaperButton.new("지도", "map", 21)
 var _title := Label.new()
@@ -121,8 +125,8 @@ func _connect() -> void:
 	cards.folded_changed.connect(_lay_out)
 	cards.book_pressed.connect(book_pressed.emit)
 	request.book_pressed.connect(func() -> void: book.open_banned(_level))
-	book.opened.connect(values.all_sheet().close)
-	values.all_sheet().opened.connect(book.close)
+	for sheet: PaperSheet in [result, book, values.all_sheet(), cards.kind_sheet()]:
+		share(sheet)
 	request.mood_changed.connect(stage.villager.mood)
 	stage.villager.mood_changed.connect(request.show_mood)
 	stage.villager_pressed.connect(func() -> void:
@@ -131,6 +135,36 @@ func _connect() -> void:
 	result.resized.connect(_place_result)
 	result.visibility_changed.connect(_place_result)
 	resized.connect(_lay_out)
+
+
+## From now on `sheet` gives way to the other sheets and they to it. The code has the focus when none is left.
+func share(sheet: PaperSheet) -> void:
+	_sheets.append(sheet)
+	sheet.opened.connect(_on_sheet_opened.bind(sheet))
+	sheet.closed.connect(_on_sheet_closed.bind(sheet))
+
+
+## Without choosing anything on them.
+func close_sheets(except: PaperSheet = null) -> void:
+	for sheet in _sheets:
+		if sheet != except:
+			sheet.dismiss()
+
+
+func _on_sheet_opened(sheet: PaperSheet) -> void:
+	close_sheets(sheet)
+	sheet_opened.emit()
+
+
+func _on_sheet_closed(sheet: PaperSheet) -> void:
+	var place := sheet.get_global_rect()
+	if sheet == result:
+		place = place.merge(stage.area)  # a press there closes it and goes no further
+	elif sheet.beside != null:
+		place = place.merge(sheet.beside.get_global_rect())
+	sheet_closed.emit(place)
+	if code.is_visible_in_tree() and not _sheets.any(func(other: PaperSheet) -> bool: return other.visible):
+		code.edit.grab_focus()
 
 
 ## Opens a level: names, stars, cards, request. The map comes with stage.show_map() after this, the code

@@ -435,6 +435,14 @@ func _inner_indent(header: int) -> String:
 	return indent + _unit()
 
 
+## True when the line under `header` is indented deeper, as a card leaves it, but has nothing on it.
+func has_empty_body(header: int) -> bool:
+	if header < 0 or header + 1 >= edit.get_line_count():
+		return false
+	var body := edit.get_line(header + 1)
+	return body.strip_edges().is_empty() and body.length() > _indent_of(edit.get_line(header)).length()
+
+
 ## The caret to an empty line in the block that `header` opens: the next line if it is one with exactly the
 ## deeper indentation, otherwise a new one.
 func _go_into_block(header: int) -> void:

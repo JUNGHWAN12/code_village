@@ -106,6 +106,7 @@ func _book(t: SceneTree) -> void:
 	t._expect(book.size.y <= 174 and book._scroll.get_v_scroll_bar().visible, "help: scroll the page in a small village")
 	var other := PaperSheet.new()
 	screen.add_child(other)
+	screen.share(other)
 	other.open()
 	t._expect(book.showing() == "" and book._page._board._host == null, "help: another sheet stops the card")
 	book.open_book(5)
