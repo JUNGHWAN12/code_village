@@ -386,6 +386,7 @@ func test_esc_in_the_code(t: SceneTree) -> void:
 	await _main.start_run(false, true)
 	var edit: CodeEdit = _main.screen.code.edit
 	edit.grab_focus()
+	edit.set_caret_line(1)
 	edit.insert_text_at_caret("mo")
 	edit.request_code_completion(true)
 	t._expect(edit.get_code_completion_selected_index() >= 0, "game: the completion list is open")

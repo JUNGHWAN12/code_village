@@ -13,6 +13,12 @@ const KINDS: PackedStringArray = [COMMAND, CHECK, FLOW, VALUE]
 const PADDING: float = 22.0
 const GAP: float = 7.0
 
+## The part of a snippet that is selected after it went in. Labels that are not here have none.
+const SLOTS: Dictionary = {
+	"if ...:": "is_blocked()", "elif ...:": "is_blocked()", "while ...:": "not at_goal()",
+	"repeat N:": "3", "for i in range(3):": "3", "for x in 목록:": "route()", "for tx, ty in 목록:": "treasure_map()",
+}
+
 ## Palette tool groups: [label, snippet, tip, kind, inline]
 const PALETTE: Dictionary = {
 	"move": [["move()", "move()", "앞으로 한 칸 가요", COMMAND, false]],
@@ -236,7 +242,7 @@ const TOOL_ORDER: PackedStringArray = [
 ]
 
 
-## The cards of `level` in TOOL_ORDER, each {"label", "snippet", "tip", "kind", "inline"}.
+## The cards of `level` in TOOL_ORDER, each {"label", "snippet", "tip", "kind", "inline", "slot"}.
 ## Cards that call a banned command are left out, and a label appears once.
 static func for_level(level: Dictionary) -> Array[Dictionary]:
 	var cards: Array[Dictionary] = []
@@ -252,7 +258,8 @@ static func for_level(level: Dictionary) -> Array[Dictionary]:
 					hidden = true
 			if not hidden and not seen.has(label):
 				seen[label] = true
-				cards.append({"label": label, "snippet": entry[1], "tip": entry[2], "kind": entry[3], "inline": entry[4]})
+				cards.append({"label": label, "snippet": entry[1], "tip": entry[2], "kind": entry[3], "inline": entry[4],
+						"slot": SLOTS.get(label, "")})
 	return cards
 
 

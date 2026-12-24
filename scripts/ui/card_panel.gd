@@ -3,7 +3,7 @@ extends Control
 ## The command cards of a level under the editor. Folded, only the names of the four kinds are left, and a
 ## name opens its cards on a sheet over the editor.
 
-signal picked(snippet: String, inline: bool)
+signal picked(snippet: String, inline: bool, slot: String)
 signal folded_changed
 signal book_pressed
 
@@ -102,7 +102,7 @@ func _lay(rows: Array, on: Control, from: Vector2) -> Array[PaperButton]:
 		for card: Dictionary in rows[y]:
 			var button := _card(_shown(card["label"]), card["kind"])
 			button.tooltip_text = card["tip"]
-			button.pressed.connect(_pick.bind(card["snippet"], card["inline"]))
+			button.pressed.connect(_pick.bind(card["snippet"], card["inline"], card["slot"]))
 			on.add_child(button)
 			_place(button, Rect2(from + Vector2(x, y * ROW), Vector2(_measure(button.text) + CommandCards.PADDING, CARD)))
 			x += button.size.x + CommandCards.GAP
@@ -154,9 +154,9 @@ func _open_kind(cards: Array[Dictionary], opener: Button) -> void:
 	_sheet.open()
 
 
-func _pick(snippet: String, inline: bool) -> void:
+func _pick(snippet: String, inline: bool, slot: String) -> void:
 	_sheet.close()
-	picked.emit(snippet, inline)
+	picked.emit(snippet, inline, slot)
 
 
 static func _measure(label: String) -> float:

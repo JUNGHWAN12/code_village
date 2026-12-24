@@ -1,7 +1,8 @@
 class_name CodePanel
 extends Control
 ## The code editor on its dark blue sheet, with the marks of the running and the wrong line, the
-## completion list, and the newest log entry on the last line.
+## completion list, and the newest log entry on the last line. A command card can leave a part of its
+## snippet selected (the "slot"), which the next card or the player's typing fills.
 
 ## The player (or insert()) changed the code. Not for a text the game puts in.
 signal code_changed
@@ -19,6 +20,8 @@ const TIP_LINES := 8  # of the tooltip with a long entry
 const TIP_LETTERS := 40
 const HEIGHT := 414.0  # 11 lines
 const HEIGHT_FOLDED := 542.0  # 15 lines, while the command cards are folded
+const FLASH_SECONDS := 0.8  # the line a card has just put in
+const FLASH_ALPHA := 0.35
 
 const ERROR_LINE := Color("#6B2F3A")
 const ERROR_EDGE := Color("#FF8A73")
@@ -51,14 +54,23 @@ var text: String:
 		edit.cancel_code_completion()
 		edit.text = value
 		edit.clear_undo_history()
-		edit.set_caret_line(edit.get_line_count() - 1)
-		edit.set_caret_column(edit.get_line(edit.get_line_count() - 1).length())
+		_slot = {}
+		_flash_line = -1
+		# The caret goes behind the last words, where the next card belongs.
+		var last := edit.get_line_count() - 1
+		while last > 0 and edit.get_line(last).strip_edges().is_empty():
+			last -= 1
+		if edit.get_line(last).strip_edges().is_empty():
+			last = edit.get_line_count() - 1
+		edit.set_caret_line(last)
+		edit.set_caret_column(edit.get_line(last).length())
 var editable: bool:
 	get:
 		return edit.editable
 	set(value):
 		if not value:
 			edit.cancel_code_completion()
+			_slot = {}
 		edit.editable = value
 		edit.auto_brace_completion_highlight_matching = value
 var edit := CodeEdit.new()
@@ -69,6 +81,11 @@ var _running_line: int = -1
 var _error_line: int = -1
 var _result: Variant = null  # true or false at the end of the running line
 var _log_height: float = LOG
+var _slot: Dictionary = {}  # {"line", "from", "to", "text"} of the part that waits for a card
+var _inserting: bool = false  # insert() is changing the text, not the player
+var _card_version: int = -1  # of the text as the last card left it
+var _flash_line: int = -1
+var _flash_left: float
 
 var _marks := Control.new()  # over the text
 var _log := Label.new()
@@ -143,6 +160,11 @@ func _set_up_edit() -> void:
 	edit.focus_exited.connect(edit.cancel_code_completion)  # it would stay open
 	edit.draw.connect(queue_redraw)  # the band moves with the text
 	edit.draw.connect(_marks.queue_redraw)
+	# The slot stays while a button has the focus. These two signals end it for good.
+	edit.deselect_on_focus_loss_enabled = false
+	edit.lines_edited_from.connect(_on_lines_edited)
+	edit.caret_changed.connect(_on_caret_changed)
+	edit.gui_input.connect(_on_edit_input)
 
 
 ## Each word has the color of its command card.
@@ -190,24 +212,169 @@ func set_folded(folded: bool) -> void:
 
 
 ## Puts a command card into the code: into the line, or as lines of their own with the indentation of the
-## line the caret is in.
-func insert(snippet: String, inline: bool) -> void:
+## line the caret is in, one level more below a line that ends in ":". `slot` is the part of the snippet
+## that is left selected. While a slot waits, a card for the line replaces it ("not" goes in front of it) and
+## the caret goes on to the body line; a card with lines of its own leaves it as it is and goes into the body.
+## One press is one step of undo.
+func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	if not edit.editable:
 		return
-	if inline:
+	if edit.has_ime_text():
+		edit.apply_ime()
+	edit.cancel_code_completion()  # its options are for the text of before
+	edit.remove_secondary_carets()
+	var waiting := slot_text() != ""
+	var first := -1  # the first line the card wrote in
+	_inserting = true
+	edit.begin_complex_operation()
+	if not inline:
+		if waiting:
+			_go_to_body()
+		edit.deselect()
+		first = _insert_lines(snippet, slot)
+	elif waiting and snippet == "not ":
+		first = _negate_slot()
+	elif waiting:
+		first = _slot["line"]
 		edit.insert_text_at_caret(snippet)
-		edit.grab_focus()
-		return
+		_go_to_body()
+	else:
+		first = edit.get_selection_from_line() if edit.has_selection() else edit.get_caret_line()
+		edit.insert_text_at_caret(snippet)
+	edit.end_complex_operation()
+	_inserting = false
+	_card_version = edit.get_version()
+	edit.grab_focus()
+	if first >= 0:
+		_flash_line = first
+		_flash_left = FLASH_SECONDS
+		queue_redraw()
+
+
+## The selected part that waits for a card, "" = none.
+func slot_text() -> String:
+	if _slot.is_empty() or edit.get_caret_count() != 1 or not edit.has_selection():
+		return ""
+	var line: int = _slot["line"]
+	if edit.get_selection_from_line() != line or edit.get_selection_to_line() != line or edit.get_caret_line() != line:
+		return ""
+	if edit.get_selection_from_column() != _slot["from"] or edit.get_selection_to_column() != _slot["to"] \
+			or edit.get_caret_column() != _slot["to"]:
+		return ""
+	return edit.get_selected_text()
+
+
+## The line that lights up now, -1 = none.
+func flashed_line() -> int:
+	return _flash_line
+
+
+## Returns the line the snippet begins in.
+func _insert_lines(snippet: String, slot: String) -> int:
 	var line := edit.get_caret_line()
 	var before := edit.get_line(line)
 	var indent := before.substr(0, before.length() - before.lstrip(" \t").length())
-	var body := snippet.replace("\n", "\n" + indent)
-	edit.set_caret_column(before.length())
-	if before.strip_edges().is_empty():
-		edit.insert_text_at_caret(body)
-	else:
-		edit.insert_text_at_caret("\n" + indent + body)
-	edit.grab_focus()
+	if _opens_block(before):
+		indent += "\t" if indent.contains("\t") else " ".repeat(edit.indent_size)
+		# An empty line that waits for the block is used.
+		if line + 1 < edit.get_line_count() and edit.get_line(line + 1) == indent:
+			line += 1
+			edit.set_caret_line(line)
+			before = indent
+	edit.set_caret_column(edit.get_line(line).length())
+	if not before.strip_edges().is_empty():
+		edit.insert_text_at_caret("\n" + indent)
+		line += 1
+	edit.insert_text_at_caret(snippet.replace("\n", "\n" + indent))
+	if slot != "":
+		_select_slot(line, edit.get_line(line).rfind(slot), slot)
+	return line
+
+
+func _select_slot(line: int, from: int, part: String) -> void:
+	_slot = {"line": line, "from": from, "to": from + part.length(), "text": part}
+	edit.select(line, from, line, from + part.length())
+
+
+## To the end of the line under the slot's, which the snippet with the slot has made.
+func _go_to_body() -> void:
+	var line: int = _slot["line"] + 1
+	_slot = {}
+	edit.deselect()
+	edit.set_caret_line(line)
+	edit.set_caret_column(edit.get_line(line).length())
+
+
+## "not " in front of the condition, which stays selected. Returns the line, -1 when there was a "not" already.
+func _negate_slot() -> int:
+	var line: int = _slot["line"]
+	var from: int = _slot["from"]
+	var part: String = _slot["text"]
+	if part.begins_with("not ") or edit.get_line(line).substr(0, from).ends_with("not "):
+		return -1
+	edit.deselect()
+	edit.set_caret_column(from)
+	edit.insert_text_at_caret("not ")
+	_select_slot(line, from + 4, part)
+	return line
+
+
+## True when the line ends in ":", not counting blanks and a comment.
+static func _opens_block(line: String) -> bool:
+	var quote := ""
+	var escaped := false
+	var last := ""
+	for ch in line:
+		if escaped:
+			escaped = false
+		elif quote != "":
+			if ch == "\\":
+				escaped = true
+			elif ch == quote:
+				quote = ""
+		elif ch == "#":
+			break
+		elif ch != " " and ch != "\t":
+			last = ch
+			if ch == "\"" or ch == "'":
+				quote = ch
+	return quote == "" and last == ":"
+
+
+## A change that is not a card's own: typing, undo, another text.
+func _on_lines_edited(from: int, to: int) -> void:
+	if _inserting:
+		return
+	_slot = {}
+	# Lines that come or go at or above the lit one would move the light to another line.
+	if from != to and mini(from, to) <= _flash_line:
+		_flash_line = -1
+		queue_redraw()
+
+
+func _on_caret_changed() -> void:
+	if slot_text() == "":
+		_slot = {}
+
+
+## Enter and Tab would write over a waiting part: they keep it and go on to the body line.
+func _on_edit_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return
+	if not key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_BACKTAB] or completing() or slot_text() == "":
+		return
+	_go_to_body()
+	edit.accept_event()
+
+
+func _process(delta: float) -> void:
+	if _flash_line < 0:
+		return
+	_flash_left -= delta
+	if _flash_left <= 0.0:
+		_flash_line = -1
+	queue_redraw()
 
 
 ## The completion list is open.
@@ -363,6 +530,9 @@ func _draw() -> void:
 	sheet.bg_color = Paper.CODE_BG
 	sheet.set_corner_radius_all(7)
 	draw_style_box(sheet, Rect2(Vector2.ZERO, size))
+	var flash := _band(_flash_line)
+	if flash.has_area():  # first, so that the mark of a running or wrong line covers it
+		draw_rect(flash, Color(Paper.MARKER, FLASH_ALPHA * _flash_left / FLASH_SECONDS))
 	for mark: Array in [[_error_line, ERROR_LINE, ERROR_EDGE], [_running_line, Paper.RUN_LINE, Paper.RUN_EDGE]]:
 		var band := _band(mark[0])
 		if band.has_area():
@@ -409,6 +579,8 @@ func _on_text_changed() -> void:
 		_error_line = -1
 		_paint_marks()
 	code_changed.emit()
+	if edit.get_version() == _card_version:
+		return  # a card, not typing
 	# Offer completions while a word is being typed (2+ letters), but not inside text or comments.
 	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())
 	var m := _word_re.search(before)
@@ -433,6 +605,9 @@ static func _in_code(before: String) -> bool:
 ## Completion list: after "x." the members that fit x; otherwise keywords, builtins, this level's
 ## robot functions (from its cards) and the names already used in the code. Banned names are left out.
 func _on_completion_requested() -> void:
+	if slot_text() != "":
+		edit.update_code_completion_options(false)  # none: one of them would be written over the slot
+		return
 	var banned: Array = _level.get("banned", [])
 	var tools: Array = _level.get("tools", [])
 	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())

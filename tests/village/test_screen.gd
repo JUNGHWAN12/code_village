@@ -26,6 +26,11 @@ func run(t: SceneTree) -> void:
 	test_meter(t)
 	await test_signals(t)
 	await test_insert(t)
+	await test_slots(t)
+	await test_slot_keys(t)
+	await test_slot_ends(t)
+	await test_card_lines(t)
+	await test_flash(t)
 	await test_marks(t)
 	await test_follow(t)
 	await test_completion(t)
@@ -335,6 +340,284 @@ func test_insert(t: SceneTree) -> void:
 	_button("move()").pressed.emit()
 	await t.process_frame
 	t._expect(code.text == "move()", "insert: from a card -> %s" % code.text)
+
+
+# --- Cards one after another -----------------------------------------------------
+
+
+## A press on a card, by its label in the palette: CardPanel.picked -> LevelScreen -> CodePanel.insert.
+func _card(label: String) -> void:
+	for groups: Dictionary in [CommandCards.PALETTE, CommandCards.PALETTE_MORE]:
+		for cards: Array in groups.values():
+			for card: Array in cards:
+				if card[0] == label:
+					_screen.cards.picked.emit(card[1], card[4], CommandCards.SLOTS.get(label, ""))
+					return
+	push_error("no card " + label)
+
+
+## A key as the editor gets it from the keyboard.
+func _key(t: SceneTree, keycode: Key, unicode: int = 0, shift: bool = false) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = keycode
+		event.unicode = unicode
+		event.shift_pressed = shift
+		event.pressed = down
+		t.root.push_input(event, true)
+
+
+## Letter by letter, with a frame after each so that completion can open as it does for a player.
+func _type(t: SceneTree, text: String) -> void:
+	for ch in text:
+		_key(t, KEY_NONE, ch.unicode_at(0))
+		await t.process_frame
+
+
+func _start(t: SceneTree, text: String = "") -> void:
+	_screen.code.text = text
+	_screen.code.edit.grab_focus()
+	await t.process_frame
+
+
+func _cards_give(t: SceneTree, start: String, labels: Array, expected: String) -> void:
+	await _start(t, start)
+	for label: String in labels:
+		_card(label)
+		await t.process_frame
+	t._expect(_screen.code.text == expected, "slots: %s %s -> %s" % [[start], labels, [_screen.code.text]])
+
+
+func test_slots(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	for card: Dictionary in CommandCards.for_level(Levels.ALL[_index(8)]):
+		t._expect(card["slot"] == CommandCards.SLOTS.get(card["label"], ""), "slots: card %s" % card["label"])
+	for label: String in CommandCards.SLOTS:
+		await _start(t)
+		_card(label)
+		t._expect(code.slot_text() == CommandCards.SLOTS[label], "slots: %s selects %s" % [label, [code.slot_text()]])
+		t._expect(code.edit.get_caret_line() == 0, "slots: %s on its first line" % label)
+	await _cards_give(t, "", ["if ...:", "on_apple()", "pick()"], "if on_apple():\n    pick()")
+	await _cards_give(t, "", ["if ...:", "not", "is_blocked()", "move()"], "if not is_blocked():\n    move()")
+	await _cards_give(t, "", ["while ...:", "not"], "while not at_goal():\n    ")
+	t._expect(code.slot_text() == "not at_goal()", "slots: not keeps a not -> %s" % code.slot_text())
+	await _cards_give(t, "", ["if ...:", "not", "not"], "if not is_blocked():\n    ")
+	t._expect(code.slot_text() == "is_blocked()", "slots: the condition stays selected -> %s" % code.slot_text())
+	await _cards_give(t, "", ["while ...:", "is_blocked()"], "while is_blocked():\n    ")
+	t._expect(code.slot_text() == "" and code.edit.get_caret_line() == 1 and code.edit.get_caret_column() == 4, "slots: filled, caret in the body")
+	await _cards_give(t, "", ["if ...:", "pick()"], "if is_blocked():\n    pick()")
+	await _cards_give(t, "", ["repeat N:", "if ...:", "on_apple()", "pick()"], "repeat 3:\n    if on_apple():\n        pick()")
+	await _cards_give(t, "", ["for x in 목록:", "segments()", "move()"], "for step in segments():\n    move()")
+	await _cards_give(t, "", ["for x in 목록:", "move()"], "for step in route():\n    move()")
+	# A second card on a line goes in at the caret, as before.
+	await _cards_give(t, "", ["if ...:", "on_apple()", "n", "n"], "if on_apple():\n    nn")
+	# Above other code: the body line is still the one under the header.
+	await _start(t, "move()\n")
+	code.edit.set_caret_line(0)
+	code.edit.set_caret_column(0)
+	_card("if ...:")
+	_card("on_apple()")
+	_card("pick()")
+	t._expect(code.text == "move()\nif on_apple():\n    pick()\n", "slots: before a blank line -> %s" % [code.text])
+	# The buttons themselves.
+	_open(4)
+	await _start(t)
+	for label: String in ["repeat N:", "move()"]:
+		_button(label.replace("...", "…")).pressed.emit()
+		await t.process_frame
+	t._expect(code.text == "repeat 3:\n    move()", "slots: from the buttons -> %s" % [code.text])
+	# One press, one step back.
+	await _start(t)
+	_card("if ...:")
+	_card("on_apple()")
+	code.edit.undo()
+	t._expect(code.text == "if is_blocked():\n    ", "slots: undo of a filled slot -> %s" % [code.text])
+	code.edit.undo()
+	t._expect(code.text == "", "slots: undo of a block -> %s" % [code.text])
+
+
+## Typing, Enter, Tab and Backspace while a part waits.
+func test_slot_keys(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	await _start(t)
+	_card("repeat N:")
+	await _type(t, "7")
+	t._expect(code.slot_text() == "", "keys: typing ends the slot")
+	_card("move()")
+	t._expect(code.text == "repeat 7:\n    move()", "keys: a card after typing -> %s" % [code.text])
+	await _start(t)
+	_card("if ...:")
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	t._expect(code.text == "if is_blocked():\n    " and code.slot_text() == "", "keys: Enter keeps the condition -> %s" % [code.text])
+	await _type(t, "move()")
+	t._expect(code.text == "if is_blocked():\n    move()", "keys: typed in the body -> %s" % [code.text])
+	for key: Array in [[KEY_KP_ENTER, false], [KEY_ENTER, true], [KEY_TAB, false], [KEY_TAB, true], [KEY_BACKTAB, true]]:
+		await _start(t)
+		_card("if ...:")
+		_key(t, key[0], 0, key[1])
+		await t.process_frame
+		t._expect(code.text == "if is_blocked():\n    " and code.edit.get_caret_line() == 1 and code.edit.get_caret_column() == 4,
+				"keys: %s %s goes to the body -> %s" % [OS.get_keycode_string(key[0]), key[1], [code.text]])
+	for key: Key in [KEY_BACKSPACE, KEY_DELETE]:
+		await _start(t)
+		_card("if ...:")
+		_key(t, key)
+		await t.process_frame
+		t._expect(code.text == "if :\n    " and code.slot_text() == "", "keys: erases the part -> %s" % [code.text])
+		_card("on_apple()")
+		t._expect(code.text == "if on_apple():\n    ", "keys: a card where it was -> %s" % [code.text])
+	# Korean letters, as the IME commits them.
+	await _start(t)
+	_card("if ...:")
+	await _type(t, "사과")
+	t._expect(code.text == "if 사과:\n    " and code.slot_text() == "", "keys: Korean -> %s" % [code.text])
+	# A typed word over the part, and the completion that goes with it.
+	await _start(t)
+	_card("if ...:")
+	await _type(t, "on")
+	t._expect(code.completing(), "keys: completion for a typed word")
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	t._expect(code.text == "if on_apple():\n    ", "keys: an accepted completion -> %s" % [code.text])
+	# Asked for while the part waits: nothing to accept, so nothing can break it.
+	await _start(t)
+	_card("if ...:")
+	code.edit.request_code_completion(true)
+	await t.process_frame
+	t._expect(not code.completing() and code.slot_text() == "is_blocked()", "keys: no completion list over a part")
+	# A list that is open when a card is pressed does not stay.
+	await _start(t)
+	await _type(t, "mo")
+	t._expect(code.completing(), "keys: a list is open")
+	_card("if ...:")
+	await t.process_frame
+	t._expect(not code.completing(), "keys: a card closes it")
+	# A card that ends in a word does not open one.
+	await _start(t, "n = 0\nif n ")
+	_card("is not None")
+	await t.process_frame
+	t._expect(not code.completing(), "keys: no list after a card")
+
+
+func test_slot_ends(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	await _start(t, "move()\n")
+	_card("if ...:")
+	edit.undo()
+	t._expect(code.slot_text() == "", "ends: undo")
+	_card("on_apple()")
+	t._expect(code.text == "move()on_apple()\n", "ends: the next card goes to the caret -> %s" % [code.text])
+	await _start(t, "move()\n")
+	_card("if ...:")
+	await t.process_frame
+	_press(t, edit.global_position + Vector2(CodePanel.NUMBERS + 200, CodePanel.TOP + CodePanel.LINE * 0.5))
+	await t.process_frame
+	t._expect(code.slot_text() == "" and edit.get_caret_line() == 0, "ends: a click on another line")
+	_card("on_apple()")
+	t._expect(code.text == "move()on_apple()\nif is_blocked():\n    \n", "ends: and the card goes there -> %s" % [code.text])
+	# A caret that leaves and comes back does not bring the slot back.
+	await _start(t)
+	_card("if ...:")
+	edit.deselect()
+	edit.set_caret_column(0)
+	await t.process_frame
+	edit.select(0, 3, 0, 15)
+	t._expect(code.slot_text() == "", "ends: gone for good")
+	await _start(t)
+	_card("if ...:")
+	code.text = "if is_blocked():\n    "
+	edit.select(0, 3, 0, 15)
+	t._expect(code.slot_text() == "", "ends: another text")
+	await _start(t)
+	_card("if ...:")
+	_screen.set_running(true, false)
+	_screen.set_running(false, false)
+	t._expect(code.slot_text() == "", "ends: a run")
+	# A button that takes the focus does not end it.
+	await _start(t)
+	_card("if ...:")
+	edit.release_focus()
+	await t.process_frame
+	t._expect(code.slot_text() == "is_blocked()", "ends: not with the focus")
+	_card("on_apple()")
+	t._expect(code.text == "if on_apple():\n    ", "ends: filled after it -> %s" % [code.text])
+	# A line card never eats what is selected.
+	await _start(t, "move()")
+	edit.select(0, 0, 0, 6)
+	_card("pick()")
+	t._expect(code.text == "move()\npick()", "ends: a selection stays -> %s" % [code.text])
+
+
+func test_card_lines(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	_open(4)
+	code.text = Levels.ALL[_index(4)]["starter"]
+	_card("pick()")
+	t._expect(code.text == "repeat 7:\n    move()\n    pick()\n", "lines: the starter of 4 -> %s" % [code.text])
+	code.text = Levels.ALL[_index(1)]["starter"]
+	_card("move()")
+	t._expect(code.text == "# 한 줄에 명령 하나씩 적어요.\nmove()\nmove()\n", "lines: the starter of 1 -> %s" % [code.text])
+	for case: Array in [
+		["repeat 7:\n    move()\n", 0, "repeat 7:\n    pick()\n    move()\n"],
+		["repeat 7:  # 일곱 번: \n    move()", 0, "repeat 7:  # 일곱 번: \n    pick()\n    move()"],
+		["repeat 7:   ", 0, "repeat 7:   \n    pick()"],
+		["if on_apple():\n    \nmove()", 0, "if on_apple():\n    pick()\nmove()"],
+		["if on_apple():\n\nmove()", 0, "if on_apple():\n    pick()\n\nmove()"],
+		["repeat 2:\n    if on_apple():\n    ", 1, "repeat 2:\n    if on_apple():\n        pick()\n    "],
+		["move()  # 먼저:", 0, "move()  # 먼저:\npick()"],
+		["say(\"#\" + \":\")", 0, "say(\"#\" + \":\")\npick()"],
+		["if a == \"#\":", 0, "if a == \"#\":\n    pick()"],
+	]:
+		code.text = case[0]
+		code.edit.set_caret_line(case[1])
+		code.edit.set_caret_column(2)
+		_card("pick()")
+		t._expect(code.text == case[2], "lines: %s -> %s" % [[case[0]], [code.text]])
+	# Saved code as it comes back: CRLF, comments and blank lines at the end. The caret is after the last words.
+	for case: Array in [
+		["move()\r\nmove()\r\n", "move()\nmove()\npick()\n"],
+		["repeat 2:\r\n    move()\r\n\r\n", "repeat 2:\n    move()\n    pick()\n\n"],
+		["move()\n# 끝\n\n   \n", "move()\n# 끝\npick()\n\n   \n"],
+		["# 적어요\n", "# 적어요\npick()\n"],
+		["repeat 2:\n    \n\n", "repeat 2:\n    pick()\n\n"],
+		["\n\n", "\n\npick()"],
+	]:
+		code.text = case[0]
+		_card("pick()")
+		t._expect(code.text == case[1], "lines: saved %s -> %s" % [[case[0]], [code.text]])
+	await t.process_frame
+
+
+func test_flash(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	await _start(t, "move()")
+	t._expect(code.flashed_line() == -1, "flash: none for a text of the game")
+	_card("if ...:")
+	t._expect(code.flashed_line() == 1, "flash: the first line of the card -> %d" % code.flashed_line())
+	_card("on_apple()")
+	t._expect(code.flashed_line() == 1, "flash: the line of the filled part")
+	await t.create_timer(1.0).timeout
+	t._expect(code.flashed_line() == -1, "flash: gone after a second")
+	await _start(t, "move()")
+	_card("pick()")
+	code.edit.set_caret_line(1)
+	code.edit.set_caret_column(6)
+	await _type(t, "a")
+	t._expect(code.flashed_line() == 1, "flash: stays while its line is typed on")
+	code.edit.set_caret_line(0)
+	code.edit.set_caret_column(0)
+	_key(t, KEY_ENTER)
+	t._expect(code.flashed_line() == -1, "flash: not on the wrong line after a line above -> %d" % code.flashed_line())
+	_card("pick()")
+	code.text = "move()"
+	t._expect(code.flashed_line() == -1, "flash: not in another text")
 
 
 func test_marks(t: SceneTree) -> void:

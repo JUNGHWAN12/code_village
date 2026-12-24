@@ -14,7 +14,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 - `scripts/progress.gd` (`Progress`): stars, code, locks and settings on the disk, one file per student.
 - `scripts/command_cards.gd` (`CommandCards`): the palette of commands (`PALETTE`), which cards a level shows, rows.
 - `scripts/ui/`: `level_screen.gd` places everything on the level screen and collects its signals. Its parts:
-  `code_panel.gd` (editor, line marks, completion, last log line), `card_panel.gd` (command cards),
+  `code_panel.gd` (editor, line marks, completion, last log line, how a command card goes in and which part it leaves
+  selected), `card_panel.gd` (command cards),
   `request_panel.gd` (the villager's words), `value_strip.gd` (title, buttons and log around the values).
   `value_view.gd` (`ValueView`) fits and draws what the robot remembers, in any width. `level_list.gd` is
   the list behind [지도]. `paper.gd` has colors, fonts, theme, pencil lines and `rich()` (text with code and marker);
