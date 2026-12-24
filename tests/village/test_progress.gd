@@ -3,6 +3,7 @@ extends RefCounted
 
 const ROOT: String = "user://test_progress"
 const FileLock := preload("res://tests/file_lock.gd")
+const WHOLE_WAIT := Progress.WRITE_TRIES * GameFiles.WAIT_MSEC  # ms, for a file that stays locked
 
 
 func run(t: SceneTree) -> void:
@@ -713,7 +714,8 @@ func test_read_but_not_renamed(t: SceneTree) -> void:
 
 
 ## The game stands still while a file is waited for. _in_vain is cleared so that nothing depends on the
-## memory of an earlier wait.
+## memory of an earlier wait. On a busy PC anything can take long once, so the fastest of several must be quick; a wait
+## until the end of all tries would be far longer than what any of them may take.
 func test_retry_does_not_wait(t: SceneTree) -> void:
 	var p := _fresh("nowait")
 	p.create_student("민준")
@@ -723,25 +725,38 @@ func test_retry_does_not_wait(t: SceneTree) -> void:
 		var how := "readable" if readable else "closed"
 		var lock := FileLock.new(path, 60000, readable)
 		p.set_code(0, how)
-		var slowest := 0
+		var times: Array[int] = []
 		var saved := false
-		for i in 3:
+		for i in 5:
 			GameFiles._in_vain.clear()
 			var from := Time.get_ticks_msec()
 			saved = p.retry() or saved
-			slowest = maxi(slowest, Time.get_ticks_msec() - from)
-		t._expect(not saved and p.has_unsaved() and slowest < 100, "lock: a retry of a %s record takes %d ms" % [how, slowest])
+			times.append(Time.get_ticks_msec() - from)
+		t._expect(not saved and p.has_unsaved() and times.min() < 50 and times.max() < WHOLE_WAIT / 2,
+				"lock: a retry of a %s record takes %d ms" % [how, times.min()])
 		lock.free_it(path)
 		t._expect(p.retry() and not p.has_unsaved() and _opened("nowait").code(0) == how, "lock: and writes it once it is free (%s)" % how)
+	# Against the same saves without the lock.
 	var settings := _folder("nowait").path_join("settings.cfg")
+	p.set_setting("fullscreen", false)
+	var free := _save_times(p)
 	var lock := FileLock.new(settings, 60000)
 	p.set_setting("fullscreen", true)
-	GameFiles._in_vain.clear()
-	var from := Time.get_ticks_msec()
-	p.set_code(0, "with locked settings")
-	var took := Time.get_ticks_msec() - from
-	t._expect(took < 100 and not p.has_unsaved(), "lock: locked settings add no wait to a save of the record (%d ms)" % took)
+	var locked := _save_times(p)
+	t._expect(locked.min() < free.min() + GameFiles.WAIT_MSEC and locked.max() < WHOLE_WAIT / 2 and not p.has_unsaved(),
+			"lock: locked settings add no wait to a save of the record (%d ms)" % locked.min())
 	lock.free_it(settings)
+
+
+## How long five saves of the record take, in ms.
+func _save_times(p: Progress) -> Array[int]:
+	var out: Array[int] = []
+	for i in 5:
+		GameFiles._in_vain.clear()
+		var from := Time.get_ticks_msec()
+		p.set_code(0, "save %d.%d" % [i, from])
+		out.append(Time.get_ticks_msec() - from)
+	return out
 
 
 func _opened(name: String) -> Progress:

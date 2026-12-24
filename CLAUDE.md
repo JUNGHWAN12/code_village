@@ -32,7 +32,7 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `LevelScreen.share(sheet)` makes a new one take part, `close_sheets()` closes them. The code gets the focus back.
   Also after a mouse click on a button of the screen (`LevelScreen._input`); after a key the button keeps it.
 - `press_guard.gd` (`PressGuard`, the last node of `Main`): the second press of a double-click and the repeats of a held
-  Enter do nothing to what the first press has opened, closed or started. `test_sheets.gd` tests it with real events.
+  Enter do nothing to what the first press has opened, closed or started. `test_presses.gd` tests it with real events.
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out
   where everything stands (no drawing), `board_parts.gd` (`BoardParts`) has what is drawn on the lawn (things
   standing up, path boards, goal rings, wheel tracks), `map_things.gd` (`MapThings`) what only some levels have (the
@@ -128,7 +128,7 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   (`code_village_<name>_<date>_<time>.csv`). Its button comes back in stage 3.
 - A failed hidden check opens the map (or seed) where it failed and runs there again by itself.
 - Sounds: `scripts/sfx.gd` plays `audio/sfx/*.wav`, synthesized for this project (no third-party audio).
-- Tests load every script in `scripts/` (`can_instantiate`); `tests/village/test_game.gd` plays the real main scene.
+- Tests load every script in `scripts/` (`can_instantiate`); `tests/village/test_game*.gd` play the real main scene.
 
 ## Saving (progress.gd)
 - One file per student: `user://students/s001.cfg` with the keys of the old `progress.cfg` (`stars`, `star_mask`, `code`,
@@ -155,7 +155,10 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
 ## Commands
 `godot` stands for the console program of Godot 4.7.2: `<folder of Godot>/Godot_v4.7.2-stable_win64_console.exe`
 - Tests (interpreter + every level's solution): `godot --headless --path . --script res://tests/run_tests.gd`
-  Only one file of `tests/village/`: add `-- --only=game` for `test_game.gd`. Its `run()` ends with `t.done()`: a file
+  Only one file of `tests/village/`: add `-- --only=game` for `test_game.gd`. Each file runs alone, so several can run side by
+  side (each with an `APPDATA` of its own). A long subject has more files, with their common helpers in `tests/*_kit.gd`:
+  `game` (running, judging, book), `game_keys` (keys, result, intro), `game_saves` (saving, dev flags); `screen` (level screen),
+  `editor` (code panel and cards); `sheets`, `presses` (double and held presses). A file's `run()` ends with `t.done()`: a file
   that stops before that, or checks nothing, fails. A script error in a function it calls only ends that function,
   so look for `SCRIPT ERROR` in the output too. All checks pass without any extra files.
   The "More Python" section's expected outputs come from real Python: add cases to `tests/gen_python_cases.py`,
