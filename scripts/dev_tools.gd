@@ -15,12 +15,14 @@ extends RefCounted
 ##   --complete=W  type W in an empty editor and open the completion list
 ##   --wait=S    wait S seconds before the screenshot
 ##   --shot=P    save a screenshot to P after the run (or after load) and quit
+##   --help-pages  save each command page at its own size to build/help/ and quit
 ##   --sheet=3,6,24  save pictures of these levels (or "all") to build/sheet/ and quit: every map as it opens,
 ##               the solution after its run, and the last level in two smaller windows
 ##   --measure=S run the solution of --level again and again for S seconds in full screen, print the speed and quit
 ## Any of these flags turns off saving, so no file of a player is ever touched.
 
 const SHEET_FOLDER := "res://build/sheet"
+const HELP_FOLDER := "res://build/help"
 
 var _game: Control
 var _args: Dictionary
@@ -59,6 +61,13 @@ func run() -> void:
 		return
 	var order := Levels.order()
 	var index: int = order[clampi(int(_args["level"]) - 1, 0, order.size() - 1)] if _args.has("level") else _game._level_index
+	if _args.has("help-pages"):
+		if OS.has_feature("editor") and DisplayServer.get_name() != "headless":
+			await _help_pages()
+		else:
+			print("DEV help-pages: needs the project and a display")
+		_game.get_tree().quit()
+		return
 	if _args.has("sheet"):
 		var wanted := levels(_args["sheet"])
 		if not OS.has_feature("editor"):
@@ -118,6 +127,43 @@ func _shot(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	var error := _game.get_viewport().get_texture().get_image().save_png(path)
 	print("DEV screenshot %s: %s" % ["saved" if error == OK else "NOT saved", ProjectSettings.globalize_path(path)])
+
+
+## One pixel per design pixel, independent of the game's window and scale.
+func _help_pages() -> void:
+	DirAccess.make_dir_recursive_absolute(HELP_FOLDER)
+	var cards := {}
+	for index in Levels.order():
+		for card in CommandCards.for_level(Levels.ALL[index]):
+			cards[card.label] = card
+	var viewport := SubViewport.new()
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_game.add_child(viewport)
+	var paper := ColorRect.new()
+	paper.color = Paper.PAPER
+	viewport.add_child(paper)
+	var page := CommandPage.new()
+	page.skin = _game.screen.stage.skin
+	page.position = Vector2(20, 20)
+	paper.add_child(page)
+	var speed := Engine.time_scale
+	Engine.time_scale = 12.0
+	var number := 0
+	for label: String in CommandHelp.PAGES:
+		number += 1
+		# Show the initial path, or the result for programs that teach a value.
+		var play: bool = not CommandHelp.page(label).ends.is_empty()
+		page.show_command(cards[label], play)
+		viewport.size = Vector2i(page.size) + Vector2i(40, 40)
+		paper.size = viewport.size
+		if play:
+			await page._board.finished
+		await RenderingServer.frame_post_draw
+		var path := HELP_FOLDER.path_join("page_%02d.png" % number)
+		var error := viewport.get_texture().get_image().save_png(path)
+		print("DEV help-pages %s %s: %s" % [path, label, error_string(error)])
+	Engine.time_scale = speed
+	viewport.queue_free()
 
 
 func _sheet(wanted: Array[int]) -> void:

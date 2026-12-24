@@ -1,0 +1,258 @@
+extends RefCounted
+## Run the examples with the real interpreter and check the little board against it.
+
+class PrintingHost extends WorldHost:
+	var printed := PackedStringArray()
+
+	func print_line(text: String) -> void:
+		printed.append(text)
+
+
+func run(t: SceneTree) -> void:
+	_value_view(t)
+	var cards := {}
+	for number in [1, 2, 3, 4, 5, 6, 7, 8, 24]:
+		for card in CommandCards.for_level(Levels.ALL[Levels.order()[number - 1]]):
+			cards[card.label] = card
+			t._expect(not CommandHelp.page(card.label).is_empty(), "help: level %d has %s" % [number, card.label])
+	t._expect(cards.size() == 23 and CommandHelp.PAGES.size() == 23, "help: all 23 pages")
+	_labels(t)
+	await _new_cards(t)
+	var speed := Engine.time_scale
+	Engine.time_scale = 8.0
+	var learned := {}
+	var page := CommandPage.new()
+	t.root.add_child(page)
+	for index in Levels.order():
+		var fresh := _new_labels(index)
+		for label in fresh:
+			learned[label] = true
+		for label in fresh:
+			if cards.has(label):
+				await _example(t, cards[label], learned, page)
+	page.queue_free()
+	await _play(t)
+	await _leave(t)
+	await _restart(t)
+	await _replay(t, cards)
+	Engine.time_scale = speed
+	t.done()
+
+
+func _new_labels(index: int) -> Array[String]:
+	var earlier := {}
+	var labels: Array[String] = []
+	for i in Levels.order():
+		for card in CommandCards.for_level(Levels.ALL[i]):
+			if i == index:
+				if not earlier.has(card.label):
+					labels.append(card.label)
+			else:
+				earlier[card.label] = true
+		if i == index:
+			break
+	return labels
+
+
+func _new_cards(t: SceneTree) -> void:
+	t._expect(CommandHelp.LEVEL_CARD == {2: "turn_right()", 3: "repeat N:", 5: "if ...:", 6: "while ...:", 23: "d[키]"},
+			"help: automatic introductions")
+	for index: int in CommandHelp.LEVEL_CARD:
+		var label: String = CommandHelp.LEVEL_CARD[index]
+		t._expect(label in _new_labels(index), "help: %s is new here" % label)
+		var level: Dictionary = Levels.ALL[index]
+		var parsed := CodeInterpreter.new().parse(CommandHelp.page(label).code)
+		for i in Levels.maps(level).size():
+			var run := await WorldHost.run_on_map(level, i, parsed.program)
+			t._expect(not run.world.is_solved(), "help: %s gives no solution on map %d" % [label, i])
+
+
+func _labels(t: SceneTree) -> void:
+	t._expect(CommandHelp.page("unknown").is_empty(), "help: no page yet")
+	for test: Array in [
+		["    if on_aple():", 5, "if ...:"], ["move(", 0, "move()"], ["abc", 0, ""],
+		["pick()", 0, ""], ["remove()", 0, ""], ["if on_apple():", 5, "if ...:"],
+		["turn_right()", 2, "turn_right()"], ["n += 1", 23, "n += 1"], ["count['apple'] = 1", 23, "d[키]"],
+		["count.get('apple', 0)", 23, ".get(키, 0)"], ["item is not None", 23, "is not None"],
+		["# move()", 0, ""], ["'move()'", 0, ""],
+	]:
+		t._expect(CommandHelp.label_in(test[0], test[1]) == test[2], "help: %s -> %s" % [test[0], test[2]])
+
+
+func _example(t: SceneTree, card: Dictionary, learned: Dictionary, page: CommandPage) -> void:
+	var label: String = card.label
+	var data: Dictionary = CommandHelp.page(label)
+	var code: String = data.code
+	var lines := code.split("\n")
+	t._expect(lines.size() <= 5, "help: %s at most five lines" % label)
+	var word: String = {"d[키]": "count[", ".get(키, 0)": ".get(", "print()": "print(",
+			"report()": "report("}.get(label, label.get_slice(" ", 0) if label.ends_with(":") else label)
+	t._expect(code.contains(word) and (label != "n" or "repeat n:" in code), "help: uses %s" % label)
+	var calls := RegEx.create_from_string("\\b(\\w+)\\s*\\(")
+	for hit in calls.search_all(code):
+		var name := hit.get_string(1)
+		var call: String = {"get": ".get(키, 0)", "items": ".items()"}.get(name, name + "()")
+		t._expect(learned.has(call), "help: %s already knows %s" % [label, name])
+	var flow := {"repeat": "repeat N:", "if": "if ...:", "else": "else:", "while": "while ...:",
+			"not": "not", "is not None": "is not None", "for": "for x in 목록:"}
+	for keyword: String in flow:
+		if RegEx.create_from_string("\\b%s\\b" % keyword).search(code):
+			t._expect(learned.has(flow[keyword]), "help: %s already knows %s" % [label, keyword])
+	var wide := 330 if data.has("maps") else 640
+	for line in lines:
+		t._expect(_width(line, "code", 19) + 32 <= wide, "help: %s fits the code box" % line)
+	t._expect(_width(label, "code_bold", 24) + 24 <= 640 and Paper.line_count(card.tip, 640, 18) <= 1,
+			"help: %s and its meaning fit in two lines" % label)
+	t._expect(not data.note.is_empty() and Paper.line_count(data.note, 520, 18) <= 2, "help: %s note fits" % label)
+	page.show_command(card, false)
+	t._expect(page.label() == label and page.size == Vector2(640, page.height()) and page.height() <= 400,
+			"help: %s page fits" % label)
+	var parsed := CodeInterpreter.new().parse(code)
+	t._expect(parsed.ok, "help: %s parses" % label)
+	if not parsed.ok:
+		return
+	var world: GridWorld
+	for i in data.get("maps", [[]]).size():
+		world = CommandHelp.world(label, i)
+		t._expect(world.width <= 7 and world.height <= 5, "help: %s small map" % label)
+		var host := PrintingHost.new(world)
+		var interpreter := CodeInterpreter.new()
+		var result := await interpreter.run(parsed.program, host)
+		t._expect(result.ok, "help: %s map %d runs: %s" % [label, i, result])
+		var state := interpreter.visible_values()
+		var values := {}
+		for one: Dictionary in state.values:
+			values[one.name] = CodeInterpreter.short_repr(one.value)
+		t._expect(values.keys() == data.ends.keys() and values == data.ends, "help: %s final values %s" % [label, values])
+		t._expect(host.printed == data.get("prints", PackedStringArray()), "help: %s printed %s" % [label, host.printed])
+	page.show_command(card, true)
+	await page._board.finished
+	t._expect(page._board.visible == data.has("maps") and page._values.visible == not data.ends.is_empty(),
+			"help: %s shows the right parts" % label)
+	if data.has("maps"):
+		var robot := page._board._robots[0]
+		t._expect(robot.cell == Vector2(world.robot) and robot.direction == world.dir, "help: %s ends on the right square" % label)
+	var fitted: Array[String] = []
+	for key: String in data.ends:
+		fitted.append("%s = %s" % [key, data.ends[key]])
+	t._expect(page._values.hidden_count() == 0 and page._values.fitted() == fitted, "help: %s shows every value" % label)
+	t._expect(page._output == "\n".join(data.get("prints", [])), "help: %s shows its output" % label)
+
+
+func _width(text: String, role: String, size: int) -> float:
+	return Paper.font(role).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+func _value_view(t: SceneTree) -> void:
+	var view := ValueView.new()
+	view.size = Vector2(640, 104)
+	t.root.add_child(view)
+	var changes: Array[int] = []
+	view.hidden_changed.connect(func(count: int) -> void: changes.append(count))
+	var values := []
+	var all_text: Array[String] = []
+	for i in 24:
+		values.append({"name": "number%d" % i, "value": i})
+		all_text.append("number%d = %d" % [i, i])
+	view.show_values({"scope": "", "values": values})
+	var hidden := view.hidden_count()
+	t._expect(hidden > 0 and view.fitted().back() == "외 %d개" % hidden and view.line_count() <= 3, "help: overflow at 640")
+	for rect: Rect2 in view.line_rects():
+		t._expect(Rect2(Vector2.ZERO, view.size).encloses(rect), "help: value fits at 640")
+	t._expect(view.rest_spot().x + 78 <= 640 and view.text_of_all() == "\n".join(all_text), "help: room for hidden count and all text")
+	view.size.x = 2000
+	t._expect(view.fitted() == all_text, "help: all values fit again")
+	view.size.x = 640
+	view.clear()
+	t._expect(changes == [hidden, 0, hidden, 0] and view.text_of_all() == "" and view.fitted().is_empty(),
+			"help: hidden count follows resizing and clear")
+	view.queue_free()
+
+
+func _play(t: SceneTree) -> void:
+	var board := DemoBoard.new()
+	t.root.add_child(board)
+	board.show_example("if ...:")
+	var lines := []
+	var ends := []
+	board.line_changed.connect(func(line: int) -> void: lines.append(line))
+	board.finished.connect(func() -> void: ends.append(true))
+	board.play()
+	board.play()
+	await board.finished
+	t._expect(lines == [0, 1, 2, 0, 1, -1] and ends == [true], "help: both branches once %s" % [lines])
+	var world: GridWorld = CommandHelp.world("if ...:", 1)
+	var parsed := CodeInterpreter.new().parse(CommandHelp.page("if ...:").code)
+	await CodeInterpreter.new().run(parsed.program, WorldHost.new(world))
+	t._expect(board._robots[0].cell == Vector2(world.robot), "help: robot stopped on the interpreter's cell")
+	board.queue_free()
+
+
+func _leave(t: SceneTree) -> void:
+	for action: String in ["stop", "change", "free", "values", "between"]:
+		var board := DemoBoard.new()
+		t.root.add_child(board)
+		var events := []
+		board.line_changed.connect(func(line: int) -> void: events.append(line))
+		board.values_changed.connect(func(state: Dictionary) -> void: events.append(state))
+		board.printed.connect(func(text: String) -> void: events.append(text))
+		board.finished.connect(func() -> void: events.append("finished"))
+		board.show_example("d[키]" if action == "values" else "if ...:")
+		board.play()
+		if action == "between":
+			for frame in 300:
+				if 2 in events:
+					break
+				await t.process_frame
+			await t.create_timer(0.76).timeout
+		else:
+			await t.process_frame
+		t._expect(not events.is_empty() and "finished" not in events, "help: leaving during " + action)
+		match action:
+			"change": board.show_example("turn_right()")
+			"free": board.queue_free()
+			_: board.stop()
+		events.clear()
+		await t.create_timer(4.6).timeout
+		t._expect(events.is_empty(), "help: no stray signals after " + action)
+		if action == "free":
+			t._expect(not is_instance_valid(board), "help: moving board was freed")
+		else:
+			if action == "change":
+				t._expect(board._robots[0].cell == Vector2(1, 1), "help: replacement stays put")
+			board.queue_free()
+
+
+## The last line's listener can replace the page before play() returns.
+func _restart(t: SceneTree) -> void:
+	var board := DemoBoard.new()
+	t.root.add_child(board)
+	var lines := []
+	var ends := []
+	board.line_changed.connect(func(line: int) -> void:
+		lines.append(line)
+		if line == -1 and lines.count(-1) == 1:
+			board.show_example("move()")
+			board.play())
+	board.finished.connect(func() -> void: ends.append(lines.size()))
+	board.show_example("n = 0")
+	board.play()
+	await t.create_timer(3.5).timeout
+	t._expect(lines == [0, -1, 0, 1, -1] and ends == [5], "help: only replacement finishes %s %s" % [lines, ends])
+	board.queue_free()
+
+
+func _replay(t: SceneTree, cards: Dictionary) -> void:
+	var page := CommandPage.new()
+	t.root.add_child(page)
+	page.show_command(cards["move()"], true)
+	t._expect(page._again.disabled, "help: no double replay")
+	page.show_command(cards[".items()"], true)
+	await page._board.finished
+	t._expect(not page._again.disabled and page._output == "apple 2"
+			and page._values.fitted() == ["count = {'apple': 2}", "name = 'apple'", "n = 2"],
+			"help: switch to a values-only page while moving")
+	page._again.pressed.emit()
+	t._expect(page._again.disabled, "help: replay starts")
+	page.queue_free()
+	await t.create_timer(2.5).timeout
