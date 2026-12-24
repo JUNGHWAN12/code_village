@@ -205,6 +205,14 @@ func total_stars() -> int:
 	return _total_in(_data)
 
 
+func seen_card(index: int) -> bool:
+	return bool(_data.get_value("seen", "card_%d" % index, false))
+
+
+func set_seen_card(index: int) -> void:
+	_put("seen", "card_%d" % index, true)
+
+
 ## The saved code of level i, else the level's starter.
 func code(i: int) -> String:
 	return str(_data.get_value("code", str(i), Levels.ALL[i]["starter"]))

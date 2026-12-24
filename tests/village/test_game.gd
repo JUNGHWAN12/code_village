@@ -71,6 +71,8 @@ func run(t: SceneTree) -> void:
 	await test_result_card_cancelled_in_celebration(t)
 	await test_result_card_held_enter(t)
 	await test_result_card_focus_and_hotkeys(t)
+	await test_command_book(t)
+	await test_error_examples(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -188,7 +190,7 @@ func test_first_start(t: SceneTree) -> void:
 	t._expect(open == [0, 1, 2, 3, 4, 5, 6, 7, STEP_24], "game: levels 1 to 8 and 24 are open -> %s" % [open])
 	t._expect(_main._level_index == STEP_1 and _main.screen.stage.plan.has("cell"), "game: starts with level 1")
 	t._expect(t.root.title == "코드 빌리지" and t.root.min_size == Vector2i(1280, 720), "game: title and smallest window")
-	t._expect(not _main.screen.cards._book.visible, "game: no book of commands yet")
+	t._expect(_main.screen.cards._book.visible, "game: the command book is available")
 	await _open(t, STEP_6, Levels.ALL[STEP_6]["solution"])
 	await _main.start_run(false, true)
 	t._expect(p.star_mask(STEP_6) == 7, "game: level 6 solved")
@@ -220,6 +222,119 @@ func test_goal_note(t: SceneTree) -> void:
 	await _start(t, "note")
 	_main.open_level(STEP_1)
 	t._expect(not _main.screen.stage._map_things.note.visible, "game: nor after a new start")
+func test_command_book(t: SceneTree) -> void:
+	await _start(t, "book")
+	if _main._level_index != STEP_3:
+		_main.open_level(STEP_3)
+	var screen: LevelScreen = _main.screen
+	var book := screen.book
+	var edit := screen.code.edit
+	t._expect(book.showing() == "card" and book.label() == "turn_right()" and book._page._board._host != null,
+			"game: the new turn plays once")
+	t._expect(edit.has_focus() and not _main.progress.seen_card(STEP_3), "game: focus stays in code, seen only on close")
+	screen.code.text = ""
+	var m := InputEventKey.new()
+	m.keycode = KEY_M
+	m.unicode = 109
+	m.pressed = true
+	t.root.push_input(m)
+	t._expect(edit.text == "m" and book.visible, "game: typing under a card")
+	screen.code.text = "move()"
+	_press(t, KEY_F5)
+	t._expect(_main._running and not book.visible and _main.progress.seen_card(STEP_3), "game: F5 closes and runs")
+	await _until_done(t)
+	book.open_card(STEP_3)
+	screen.code.text = "mo"
+	edit.set_caret_column(2)
+	edit.request_code_completion(true)
+	t._expect(screen.code.completing(), "game: completion above the card")
+	_press(t, KEY_ESCAPE)
+	t._expect(not screen.code.completing() and book.visible, "game: Esc closes completion first")
+	_press(t, KEY_ESCAPE)
+	t._expect(not book.visible and _robot().cell == Vector2(2, 1), "game: Esc closes just the card")
+	_main.open_level(STEP_3)
+	t._expect(not book.visible, "game: seen card stays closed")
+	book.open_card(STEP_3)
+	var villager := screen.stage.villager.global_position - Vector2(0, 20)
+	t._expect(screen.stage._is_villager_at(villager) and not book.get_rect().has_point(villager), "game: villager beside the card")
+	_click(t, villager)
+	t._expect(not book.visible and _main._hint_stage == 0, "game: the closing click does not reach the villager")
+	_main.open_level(STEP_6)
+	_click(t, edit.get_global_rect().get_center())
+	var outside := screen.stage.area.end - Vector2(20, 20)
+	_click(t, outside, MOUSE_BUTTON_WHEEL_DOWN)
+	_click(t, outside, MOUSE_BUTTON_RIGHT)
+	t._expect(book.showing() == "card", "game: editor, scroll and right click leave the card up")
+	_click(t, outside)
+	t._expect(not book.visible and edit.has_focus(), "game: the village closes the card and restores focus")
+	book.open_card(STEP_6)
+	screen.code.text = "move()\nmove()"
+	_press(t, KEY_F6)
+	t._expect(not book.visible and _main._running, "game: one F6 closes and begins stepping")
+	await t.create_timer(0.25).timeout
+	var before := _robot().cell
+	_click(t, screen.cards._book.get_global_rect().get_center())
+	t._expect(book.showing() == "book" and _main._running, "game: open the book while stepping")
+	for i in 14:
+		_press(t, KEY_TAB)
+		t._expect(book.is_ancestor_of(t.root.gui_get_focus_owner()), "game: Tab stays in the book")
+	book._page._again.pressed.emit()
+	await t.create_timer(0.6).timeout
+	t._expect(book._page._board._host != null and _robot().cell == before and _main.progress.stars(STEP_6) == 0,
+			"game: example and student run independently")
+	_click(t, screen.cards._book.get_global_rect().get_center())
+	t._expect(not book.visible and edit.has_focus() and book._page._board._host == null, "game: toggle stops demo and restores focus")
+	_press(t, KEY_F7)
+	await _until_done(t)
+	_main.progress.add_stars(STEP_24, 1)
+	screen.book_pressed.emit()
+	book._page._again.pressed.emit()
+	_main.open_level(STEP_24)
+	t._expect(not book.visible and not _main.progress.seen_card(STEP_24) and book._page._board._host == null,
+			"game: level change stops playback, stars skip the card")
+	screen.book_pressed.emit()
+	book._page._again.pressed.emit()
+	screen.code.text = "mvoe()"
+	_press(t, KEY_F7)
+	t._expect(not book.visible and edit.has_focus() and book._page._board._host == null, "game: fast run closes book")
+	_main._load_level(8)
+	screen.code.text = ""
+	_click(t, screen.request._banned.get_global_rect().get_center())
+	t._expect(book.showing() == "book" and "at_goal()" in book._banned.text, "game: banned line opens the book")
+	_click(t, book._close.get_global_rect().get_center())
+	t.root.push_input(m)
+	t._expect(not book.visible and edit.has_focus() and edit.text == "m", "game: immediate typing after closing the book")
+	_main._load_level(3, false)
+	screen.code.text = "move()"
+	await _main.start_run(false, true)
+	_main._show_new_card()
+	t._expect(not book.visible and not _main.progress.seen_card(3), "game: a run during the introduction skips the card this time")
+	_main._load_level(3)
+	t._expect(book.showing() == "card", "game: the skipped card is still due on the next visit")
+
+
+func test_error_examples(t: SceneTree) -> void:
+	await _start(t, "examples")
+	await _open(t, STEP_6, "mvoe()")
+	var request: RequestPanel = _main.screen.request
+	for i in 2:
+		await _main.start_run(false, true)
+	t._expect(not request._example.visible, "game: no match for mvoe()")
+	for code in ["if on_apple()", "if  on_apple()", "\nif  on_apple()"]:
+		_main.screen.code.text = code
+		await _main.start_run(false, true)
+		t._expect(not request._example.visible, "game: a new line or changed text starts over")
+		await _main.start_run(false, true)
+		t._expect(request._example.visible, "game: second identical error offers an example")
+		request._example.pressed.emit()
+		t._expect(_main.screen.book.label() == "if ...:", "game: show the first matching command")
+	request.back_to_request()
+	t._expect(not request._example.visible, "game: back to request removes the example button")
+	_main.screen.code.text = "move()"
+	await _main.start_run(false, true)
+	_main.screen.code.text = "\nif  on_apple()"
+	await _main.start_run(false, true)
+	t._expect(not request._example.visible, "game: an intervening run without an error starts over")
 
 
 func test_solutions(t: SceneTree) -> void:

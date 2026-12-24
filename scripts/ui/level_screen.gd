@@ -39,6 +39,7 @@ var request := RequestPanel.new()
 var values := ValueStrip.new()
 var stage := Stage.new()
 var result := ResultCard.new()
+var book := CommandBook.new(stage, code)
 ## How many times faster than normal.
 var speed: float:
 	get:
@@ -87,6 +88,7 @@ func _init() -> void:
 	for part: Control in [stage, _list, _title, _hint, _mute, _stars, code, cards, _run, _step, _fast, _reset, _speed_words, _speed,
 			request, _meter, values, result]:
 		add_child(part)
+	add_child(book)
 	_tips()
 	_connect()
 	set_running(false, false)

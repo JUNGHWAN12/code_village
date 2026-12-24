@@ -113,6 +113,12 @@ func _layout(example: Dictionary) -> void:
 	_tip.size = Vector2(WIDTH if next else WIDTH - left, 24)
 	_tip.text = Paper.rich(_card.tip, _tip.size.x)
 	var top := 80.0 if next else 50.0
+	_note.visible = not example.is_empty()
+	if example.is_empty():
+		_box = Rect2()
+		size = Vector2(WIDTH, top)
+		queue_redraw()
+		return
 	var high := maxf(_board.path_height(), maxf(128, _lines.size() * LINE + 32))
 	_box = Rect2(0, top, 330 if _board.visible else WIDTH, high)
 	_board.position = Vector2(350, top)
@@ -125,7 +131,7 @@ func _layout(example: Dictionary) -> void:
 	if example.has("prints"):
 		_log_top = top
 		top += 32
-	top += 12
+	top += 6
 	var note: String = example.get("note", "")
 	var note_height := Paper.line_count(note, NOTE_WIDTH, 18) * 28
 	var last := maxf(40, note_height)
@@ -133,7 +139,7 @@ func _layout(example: Dictionary) -> void:
 	_note.size = Vector2(NOTE_WIDTH, note_height)
 	_note.text = Paper.rich(note, NOTE_WIDTH)
 	_again.position = Vector2(WIDTH - _again.size.x - 2, top + (last - _again.size.y) / 2.0)
-	size = Vector2(WIDTH, top + last)
+	size = Vector2(WIDTH, top + last + 6)
 	queue_redraw()
 
 
@@ -142,6 +148,8 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(0, 0, _tag_width, 36), Paper.CARD_KIND[_card.kind])
 	draw_string(Paper.font("code_bold"), Vector2(12, 26), label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Paper.INK)
+	if not _box.has_area():
+		return
 	draw_style_box(_code_style, _box)
 	for i in _lines.size():
 		var y := _box.position.y + 16 + i * LINE

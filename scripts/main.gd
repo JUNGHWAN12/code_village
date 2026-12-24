@@ -74,12 +74,12 @@ func _ready() -> void:
 	progress.save_failed.connect(_on_save_failed)
 	for part: Node in [screen, _list, _sfx]:
 		add_child(part)
-	screen.cards.has_book = false
 	_connect_screen()
 	_sfx.muted = bool(progress.setting("muted", false))
 	screen.set_muted(_sfx.muted)
 	_open_review_student()
-	_load_level(progress.last_level() if progress.last_level() in REVIEW_LEVELS else REVIEW_LEVELS[0])
+	var first := progress.last_level() if progress.last_level() in REVIEW_LEVELS else REVIEW_LEVELS[0]
+	_load_level(first, not (_dev_args.has("level") or _dev_args.has("sheet")))
 	if not _dev_args.is_empty():
 		_dev = DevTools.new(self, _dev_args)
 		_dev.run()
@@ -97,6 +97,9 @@ func _connect_screen() -> void:
 	screen.result.again_pressed.connect(_on_result_again)
 	screen.result.list_pressed.connect(_on_list_pressed)
 	screen.result.next_pressed.connect(_on_result_next)
+	screen.book_pressed.connect(_toggle_book)
+	screen.book.card_closed.connect(progress.set_seen_card)
+	screen.request.example_pressed.connect(_open_example)
 	_list.level_chosen.connect(open_level)
 
 
@@ -123,6 +126,37 @@ func _notification(what: int) -> void:
 		_next_frame.emit()
 
 
+# --- Command help ---------------------------------------------------------
+
+var _started_on_level: bool = false
+var _last_error: Array = []
+var _example: String = ""
+
+
+## Called when the level's introduction ends. Running even a short program skips the card this time.
+func _show_new_card() -> void:
+	if not _started_on_level and progress.stars(_level_index) == 0 and not progress.seen_card(_level_index):
+		screen.book.open_card(_level_index)
+
+
+func _toggle_book() -> void:
+	if screen.book.showing() == "book":
+		screen.book.close()
+	else:
+		screen.book.open_book(_level_index)
+
+
+func _open_example() -> void:
+	screen.book.open_book(_level_index, _example)
+
+
+func _check_example(line: int, message: String) -> void:
+	var text := screen.code.edit.get_line(line) if line >= 0 and line < screen.code.edit.get_line_count() else ""
+	var error := [line, text, message]
+	_example = CommandHelp.label_in(text, _level_index) if error == _last_error else ""
+	_last_error = error
+
+
 # --- Levels ---------------------------------------------------------------
 
 ## Opens Levels.ALL[index], unless a program is running or the level is locked.
@@ -132,9 +166,12 @@ func open_level(index: int) -> void:
 		_load_level(index)
 
 
-func _load_level(index: int) -> void:
+func _load_level(index: int, show_card: bool = true) -> void:
 	_run_id += 1
 	screen.result.dismiss()
+	screen.book.close()
+	_started_on_level = false
+	_last_error.clear()
 	_save_code()
 	_replay_pending = false
 	_hint_stage = 0
@@ -147,6 +184,8 @@ func _load_level(index: int) -> void:
 	_fill_editor()
 	_log("코드를 적고 [실행]을 눌러요. 막히면 [힌트]!")
 	progress.set_last_level(index)
+	if show_card:
+		_show_new_card()
 
 
 ## Loads one of the current level's maps (0 = main, 1+ = hidden variant).
@@ -262,8 +301,12 @@ func start_run(step: bool, fast: bool = false) -> void:
 	if _running:
 		return
 	screen.result.dismiss()
+	screen.book.close()
+	_started_on_level = true
+	_example = ""
 	_save_warned = false
 	if _typed_command() in TEST_COMMANDS:
+		_last_error.clear()
 		_run_test_command(_typed_command())
 		return
 	screen.code.clear_marks()
@@ -309,6 +352,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_running = false
 		return
 	_run_ops = _interp.steps()
+	if result["ok"] or _stop_requested:
+		_last_error.clear()
 	screen.code.mark_running(-1)
 	screen.values.show_values(_interp.visible_values())
 	if _fast:
@@ -446,13 +491,15 @@ func _star_tips(goals: Array[Dictionary], mask: int) -> Array[String]:
 
 
 func _villager_fails(kind: String, values: Dictionary = {}) -> void:
-	screen.request.say("다시 볼까요", Dialogue.fail_line(_level_index, kind, values), "worry")
+	screen.request.say("다시 볼까요", Dialogue.fail_line(_level_index, kind, values), "worry", _example != "")
 
 
 func _show_error(err: Dictionary) -> void:
 	var line := int(err.get("line", 0))
+	_check_example(line, err.get("message", ""))
 	screen.code.mark_error(line)
-	screen.code.edit.grab_focus()
+	if not screen.book.visible:
+		screen.code.edit.grab_focus()
 	screen.stage.robot(_talker).show_face("error")
 	_log("%d번째 줄: %s" % [line + 1, String(err.get("message", ""))], "error")
 	_sfx.play("fail")
@@ -851,6 +898,7 @@ func _on_hint_pressed() -> void:
 
 func _on_list_pressed() -> void:
 	if not _running:
+		screen.book.close()
 		_replay_pending = false
 		_list.open(REVIEW_LEVELS, progress)
 

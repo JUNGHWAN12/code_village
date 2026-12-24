@@ -5,6 +5,7 @@ extends Control
 ## The villager on the lawn follows the face. VillagerView.MOODS.
 signal mood_changed(kind: String)
 signal book_pressed
+signal example_pressed
 
 const FACE := Rect2(0, 0, 116, 122)
 const TEXT_LEFT := 126.0
@@ -25,6 +26,7 @@ var _texture: Texture2D
 var _name := Label.new()
 var _tag := Label.new()
 var _back := PaperButton.new("부탁 보기")
+var _example := PaperButton.new("예시 보기")
 var _text := Paper.label(Paper.BODY_SIZE)
 var _banned := Button.new()
 
@@ -40,8 +42,11 @@ func _init() -> void:
 	_tag.add_theme_font_size_override("font_size", 16)
 	_tag.add_theme_stylebox_override("normal", _marker())
 	_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_back.thin = true
-	_back.add_theme_font_size_override("font_size", 16)
+	for button: PaperButton in [_back, _example]:
+		button.thin = true
+		button.add_theme_font_size_override("font_size", 16)
+	_example.hide()
+	_example.pressed.connect(example_pressed.emit)
 	_back.pressed.connect(back_to_request)
 	_text.fit_content = false  # the height comes from the number of lines
 	_banned.flat = true
@@ -54,7 +59,7 @@ func _init() -> void:
 		_banned.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_banned.pressed.connect(book_pressed.emit)
 	_banned.draw.connect(_draw_banned_line)
-	for part: Control in [_name, _tag, _back, _text, _banned]:
+	for part: Control in [_name, _tag, _back, _example, _text, _banned]:
 		add_child(part)
 
 
@@ -68,8 +73,9 @@ func show_request(index: int) -> void:
 
 
 ## Something else than the request, with a tag ("힌트 1/3") above it. `mood` is one of VillagerView.MOODS.
-func say(label: String, text: String, mood: String) -> void:
+func say(label: String, text: String, mood: String, example: bool = false) -> void:
 	_message = true
+	_example.visible = example
 	_tag.text = label
 	_write(text)
 	show_mood(mood)
@@ -77,6 +83,7 @@ func say(label: String, text: String, mood: String) -> void:
 
 func back_to_request() -> void:
 	_message = false
+	_example.hide()
 	_tag.text = ""
 	_write(Levels.ALL[_level]["goal"])
 	show_mood("idle")
@@ -162,6 +169,8 @@ func _lay_out() -> void:
 	_back.visible = _message
 	_back.size = Vector2(88, 28)
 	_back.position = Vector2((_tag.position.x + _tag.size.x if _tag.visible else left + _name.size.x) + 14, -1)
+	_example.size = _back.size
+	_example.position = _back.position + Vector2(_back.size.x + 10, 0)
 	_text.position = Vector2(left, TEXT_TOP)
 	_banned.visible = _banned.text != "" and not _message
 	_banned.size = Vector2(_banned.get_minimum_size().x, LINE)

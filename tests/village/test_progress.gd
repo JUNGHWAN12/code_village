@@ -8,6 +8,7 @@ const FileLock := preload("res://tests/file_lock.gd")
 func run(t: SceneTree) -> void:
 	_wipe(ROOT)
 	test_two_students_stay_apart(t)
+	test_seen_cards(t)
 	test_names(t)
 	test_old_save(t)
 	test_old_taken_once(t)
@@ -129,6 +130,24 @@ func test_two_students_stay_apart(t: SceneTree) -> void:
 	t._expect(p.students().map(func(s: Dictionary) -> String: return s["name"]) == ["민준", "서연"], "progress: last opened comes first")
 	t._expect(_reopen("apart").students() == [{"id": a, "name": "민준", "stars": 3}, {"id": b, "name": "서연", "stars": 0}], "progress: the order and the stars are on the disk")
 	t._expect(not p.open_student("s009") and p.student_id() == a, "progress: an unknown id opens nothing")
+
+
+func test_seen_cards(t: SceneTree) -> void:
+	for stars in ["", "[star_mask]\n2=1\n\n"]:
+		var p := _fresh("seen")
+		_write(_folder("seen/students/s001.cfg"), stars + "[code]\n2=\"move()\"\n\n[meta]\nlast_level=2\nstudent=\"검수\"\n")
+		t._expect(p.open_student("s001") and p.code(2) == "move()", "progress: old review record opens")
+		t._expect(not p.seen_card(2), "progress: no seen section means unseen")
+		var second := _reopen("seen")
+		second.open_student("s001")
+		p.set_seen_card(2)
+		second.set_seen_card(5)
+		var again := _reopen("seen")
+		again.open_student("s001")
+		t._expect(again.seen_card(2) and again.seen_card(5), "progress: both windows' cards are remembered")
+		t._expect(again.code(2) == "move()" and again.stars(2) == int(stars != ""), "progress: kept code and stars")
+		again.create_student("다른 학생")
+		t._expect(not again.seen_card(2), "progress: a different student has not seen the card")
 
 
 func test_names(t: SceneTree) -> void:

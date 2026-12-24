@@ -10,6 +10,7 @@ class PrintingHost extends WorldHost:
 
 func run(t: SceneTree) -> void:
 	_value_view(t)
+	await _book(t)
 	var cards := {}
 	for number in [1, 2, 3, 4, 5, 6, 7, 8, 24]:
 		for card in CommandCards.for_level(Levels.ALL[Levels.order()[number - 1]]):
@@ -26,7 +27,7 @@ func run(t: SceneTree) -> void:
 	var page := CommandPage.new()
 	t.root.add_child(page)
 	for index in Levels.order():
-		var fresh := _new_labels(index)
+		var fresh := CommandCards.new_labels(index)
 		for label in fresh:
 			learned[label] = true
 		for label in fresh:
@@ -41,19 +42,80 @@ func run(t: SceneTree) -> void:
 	t.done()
 
 
-func _new_labels(index: int) -> Array[String]:
-	var earlier := {}
-	var labels: Array[String] = []
-	for i in Levels.order():
-		for card in CommandCards.for_level(Levels.ALL[i]):
-			if i == index:
-				if not earlier.has(card.label):
-					labels.append(card.label)
-			else:
-				earlier[card.label] = true
-		if i == index:
-			break
-	return labels
+func _book(t: SceneTree) -> void:
+	RobotView._load_ahead()
+	for name: String in RobotView._pictures:
+		RobotView._picture(name)  # finish background loads before drawing with the headless renderer
+	var screen := LevelScreen.new()
+	t.root.add_child(screen)
+	var book := screen.book
+	var old := t.root.size
+	var world := GridWorld.new()
+	world.load_level(Levels.for_map(Levels.ALL[5], 0))
+	screen.show_level(5, [], 0)
+	screen.stage.show_map(world, 5, 0)
+	screen.stage.skin = Color.CORAL
+	for window: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1600, 1280)]:
+		t.root.size = window
+		await t.process_frame
+		await t.process_frame
+		book.open_card(5)
+		await t.process_frame
+		var page: CommandPage = book._page
+		t._expect(book.size == Vector2(688, 44 + page.height()), "help: card fits its page at %s" % window)
+		t._expect(book.position.y == 192 and page._board.skin == Color.CORAL, "help: top edge and the student's robot")
+		var plan := screen.stage.plan
+		var tile := Vector2(1, StageLayout.TILT) * float(plan.cell)
+		for cell: Vector2i in plan.path:
+			var rect := Rect2(StageLayout.point(plan, cell) - tile / 2, tile)
+			t._expect(not book.get_rect().intersects(rect), "help: level 6 path clear at %s, %s" % [window, cell])
+		for mode in ["card", "book"]:
+			if mode == "book":
+				book.open_book(5)
+				t._expect(book.get_rect() == screen.stage.area, "help: book fills the village")
+			t._expect(screen.get_rect().encloses(book.get_rect()) and not screen.code.get_rect().intersects(book.get_rect()),
+					"help: %s fits at %s" % [mode, window])
+		t._expect(book._buttons.size() == 8 and book.label() == "if ...:", "help: level 6 opens at if with eight entries")
+		book._buttons["at_goal()"].pressed.emit()
+		t._expect(book.label() == "at_goal()" and page._board._host == null, "help: selected page waits for replay")
+		page._again.pressed.emit()
+		t._expect(page._board._host != null, "help: replay starts")
+		book.hide()
+		t._expect(page._board._host == null, "help: hiding stops replay")
+	book.open_card(4)
+	t._expect(book.showing() == "", "help: level 5 has no card")
+	book.open_book(8)
+	t._expect(book._banned.is_visible_in_tree() and "at_goal()" in book._banned.text, "help: level 9 names the banned command")
+	t._expect(book.label() == "move()" and not book._buttons.has("at_goal()"), "help: first command, without banned entries")
+	book.open_book(23)
+	await t.process_frame
+	await t.process_frame
+	t._expect(book._list.get_global_rect().encloses(book._buttons["d[키]"].get_global_rect()), "help: selected command scrolled into view")
+	book.open_book(20, "robots()")
+	t._expect(book.label() == "robots()" and not book._page._again.visible and not book._page._box.has_area()
+			and not book._page._tip.text.is_empty(), "help: just the label and meaning until the example is ready")
+	screen.stage.area = Rect2(672, 206, 905, 160)
+	book.open_card(5)
+	await t.process_frame
+	await t.process_frame
+	t._expect(book.size.y <= 174 and book._scroll.get_v_scroll_bar().visible, "help: scroll the page in a small village")
+	var other := PaperSheet.new()
+	screen.add_child(other)
+	other.open()
+	t._expect(book.showing() == "" and book._page._board._host == null, "help: another sheet stops the card")
+	book.open_book(5)
+	t._expect(not other.visible, "help: book dismisses a previous sheet")
+	book.close()
+	other.open()
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = Vector2(30, 30)
+	t.root.push_input(wheel, true)
+	t._expect(other.visible, "help: wheel never closes a sheet even without a beside control")
+	screen.queue_free()
+	t.root.size = old
+	await t.process_frame
 
 
 func _new_cards(t: SceneTree) -> void:
@@ -61,7 +123,7 @@ func _new_cards(t: SceneTree) -> void:
 			"help: automatic introductions")
 	for index: int in CommandHelp.LEVEL_CARD:
 		var label: String = CommandHelp.LEVEL_CARD[index]
-		t._expect(label in _new_labels(index), "help: %s is new here" % label)
+		t._expect(label in CommandCards.new_labels(index), "help: %s is new here" % label)
 		var level: Dictionary = Levels.ALL[index]
 		var parsed := CodeInterpreter.new().parse(CommandHelp.page(label).code)
 		for i in Levels.maps(level).size():
