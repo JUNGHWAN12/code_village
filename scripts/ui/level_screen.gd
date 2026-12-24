@@ -135,7 +135,7 @@ func show_level(index: int, goals: Array[Dictionary], mask: int) -> void:
 	code.set_level(Levels.ALL[index])
 	code.clear_marks()
 	code.clear_log()
-	cards.show_cards(Levels.ALL[index])
+	cards.show_cards(index)
 	request.show_request(index)
 	values.clear_log()
 	values.clear()

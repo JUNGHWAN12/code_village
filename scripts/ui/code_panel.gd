@@ -87,6 +87,7 @@ var _running_line: int = -1
 var _error_line: int = -1
 var _result: Variant = null  # true or false at the end of the running line
 var _log_height: float = LOG
+var _log_kind: String = ""
 var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the part that waits for a card
 ## {"line", "column"} behind what has just filled a slot and {"caret"} where that card left it. Empty after
 ## anything else.
@@ -694,6 +695,7 @@ func _show_line(line: int) -> void:
 
 ## The newest entry: one line, a message about the code up to three. `kind` is one of LOG_COLORS.
 func show_log(entry: String, kind: String) -> void:
+	_log_kind = kind
 	entry = entry.replace("\n", " ").replace("\t", " ")
 	_log.tooltip_text = _tip(entry) if entry.length() > 60 else ""
 	entry = entry.substr(0, LOG_LETTERS)
@@ -732,6 +734,13 @@ func log_text() -> String:
 
 func log_height() -> float:
 	return _log_height
+
+
+## Where the log shows an error, in global coordinates; no area without one.
+func error_rect() -> Rect2:
+	if _log_kind != "error":
+		return Rect2()
+	return Rect2(global_position + Vector2(0, size.y - _log_height), Vector2(size.x, _log_height))
 
 
 # --- Drawing --------------------------------------------------------------------

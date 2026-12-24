@@ -9,16 +9,22 @@ const EDGE := 12.0  # free paper around what is on the sheet
 ## Pressing this does not close the sheet: the button that opened it does it itself.
 var opener: Control
 
-var _paper := StyleBoxFlat.new()
+var _paper := paper_box()
+
+
+## The paper and the shadow of a sheet, also for papers that are not one.
+static func paper_box() -> StyleBoxFlat:
+	var out := StyleBoxFlat.new()
+	out.bg_color = Paper.PAPER
+	out.set_corner_radius_all(4)
+	out.shadow_color = Color(Paper.INK, 0.28)
+	out.shadow_size = 14
+	out.shadow_offset = Vector2(2, 4)
+	return out
 
 
 func _init() -> void:
 	visible = false
-	_paper.bg_color = Paper.PAPER
-	_paper.set_corner_radius_all(4)
-	_paper.shadow_color = Color(Paper.INK, 0.28)
-	_paper.shadow_size = 14
-	_paper.shadow_offset = Vector2(2, 4)
 
 
 func open() -> void:

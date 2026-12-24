@@ -21,6 +21,10 @@ func run(t: SceneTree) -> void:
 	await test_every_level(t)
 	await test_windows(t)
 	await test_fold(t)
+	await test_meaning_places(t)
+	await test_meanings(t)
+	await test_meaning_over_log(t)
+	await test_new_dots(t)
 	test_run_buttons(t)
 	test_counts(t)
 	test_meter(t)
@@ -246,6 +250,183 @@ func test_fold(t: SceneTree) -> void:
 	t._expect(_button("while …:") == null and _screen.code.text != text, "fold: picking one closes them")
 	_button("펼치기").pressed.emit()
 	t._expect(not _screen.cards.folded and _button("move()") != null, "fold: back again")
+
+
+# --- Meanings of the cards ------------------------------------------------------
+
+const LINE_LEVELS: Array = [5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 21, 26, 28, 29, 30, 31, 32, 33, 37, 38]
+
+
+## The pointer goes to the middle of `what`, or to `what` itself when it is a place.
+func _point(t: SceneTree, what: Variant) -> void:
+	var at: Vector2 = what.get_global_rect().get_center() if what is Control else what
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	t.root.push_input(motion, true)
+
+
+## Away from every card.
+func _point_away(t: SceneTree) -> void:
+	_point(t, Vector2(1200, 100))
+
+
+func _open_cards(t: SceneTree, number: int) -> void:
+	_point_away(t)
+	_open(number)
+	await t.process_frame
+
+
+func test_meaning_places(t: SceneTree) -> void:
+	var cards := _screen.cards
+	var wrong := {}
+	var too_tall: Array = []
+	var too_wide: Array = []
+	var lefts := {}
+	for number in range(1, Levels.ALL.size() + 1):
+		await _open_cards(t, number)
+		var expected := CardPanel.Meaning.BESIDE if number <= 4 else \
+				(CardPanel.Meaning.LINE if number in LINE_LEVELS else CardPanel.Meaning.ABOVE)
+		if cards.meaning_place() != expected:
+			wrong[number] = cards.meaning_place()
+		if not cards.folded and cards._rows().size() > CardPanel.ROWS:
+			too_tall.append(number)
+		var level_cards := CommandCards.for_level(Levels.ALL[_index(number)])
+		if number <= 4:
+			var tips: Array = level_cards.map(func(c: Dictionary) -> String: return c["tip"])
+			t._expect(cards.meaning_text() == "|".join(tips), "%d: every meaning is on show -> %s" % [number, cards.meaning_text()])
+			t._expect(cards._cards.size() == level_cards.size() and cards._cards.all(
+					func(b: PaperButton) -> bool: return b.position.x == 0.0), "%d: one card per row" % number)
+			var rects := cards.beside_rects()
+			for i in rects.size():
+				var rect: Rect2 = rects[i]
+				lefts[rect.position.x] = true
+				var card: PaperButton = cards._cards[i]
+				t._expect(absf(rect.get_center().y - card.get_rect().get_center().y) < 1.0 and rect.position.x >= card.size.x + 16.0,
+						"%d: meaning %d beside its card %s" % [number, i, rect])
+				for button: PaperButton in [cards._book, cards._fold]:
+					t._expect(not rect.intersects(button.get_rect()), "%d: meaning %d not on %s" % [number, i, button.text])
+				t._expect(rect.end.x <= 590.0, "%d: meaning %d ends at %.0f" % [number, i, rect.end.x])
+		for card in level_cards:
+			var wide := cards.words_width(card)
+			var room := CardPanel.WIDTH if expected == CardPanel.Meaning.LINE else CardPanel.WIDTH - 2 * CardPanel.SLIP_SIDE
+			if expected != CardPanel.Meaning.BESIDE and wide > room:
+				too_wide.append([number, card["label"], wide])
+	t._expect(wrong.is_empty(), "meaning: where it is, by level %s" % [wrong])
+	t._expect(too_tall.is_empty(), "meaning: four rows at most %s" % [too_tall])
+	t._expect(too_wide.is_empty(), "meaning: every one fits %s" % [too_wide])
+	t._expect(lefts.size() == 1, "meaning: levels 1 to 4 begin at one x %s" % [lefts.keys()])
+
+
+func test_meanings(t: SceneTree) -> void:
+	var cards := _screen.cards
+	await _open_cards(t, 6)
+	t._expect(cards.meaning_text() == CardPanel.HINT, "line: the hint -> %s" % cards.meaning_text())
+	t._expect(cards._cards.all(func(b: PaperButton) -> bool: return b.tooltip_text == ""), "meaning: no tooltips on the cards")
+	_screen.log_line("기록", "info")
+	_point(t, _button("on_apple()"))
+	t._expect(cards.meaning_text() == "on_apple() 조건: 발밑에 사과가 있나요?", "line: pointed -> %s" % cards.meaning_text())
+	t._expect(_screen.code.log_text() == "기록", "line: the log stays")
+	_point_away(t)
+	t._expect(cards.meaning_text() == CardPanel.HINT, "line: gone again -> %s" % cards.meaning_text())
+	_screen.set_running(true, false)
+	_point(t, _button("on_apple()"))
+	t._expect(cards.meaning_text().contains("발밑에 사과가 있나요?"), "line: also while running -> %s" % cards.meaning_text())
+	_point_away(t)
+	t._expect(cards.meaning_text() == CardPanel.HINT, "line: gone while running")
+	_screen.set_running(false, false)
+
+	# Ways to lose the card under the pointer.
+	_point(t, _button("on_apple()"))
+	t.root.propagate_notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
+	t.root.notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
+	t._expect(cards.meaning_text() == CardPanel.HINT, "gone: the pointer left the window -> %s" % cards.meaning_text())
+	_point_away(t)
+	_point(t, _button("on_apple()"))
+	_open(7)
+	t._expect(cards.meaning_text() == CardPanel.HINT, "gone: another level -> %s" % cards.meaning_text())
+	await t.process_frame
+	await _open_cards(t, 24)
+	t._expect(cards.meaning_place() == CardPanel.Meaning.ABOVE and cards.meaning_text() == "", "above: nothing without the pointer")
+	_point(t, _button("move()"))
+	t._expect(cards.meaning_text() == "move() 앞으로 한 칸 가요", "above: pointed -> %s" % cards.meaning_text())
+	cards.folded = true
+	t._expect(cards.meaning_text() == "", "gone: the cards are built anew -> %s" % cards.meaning_text())
+	await t.process_frame
+
+	# A sheet of one kind: above its cards, inside the width of the cards.
+	_point_away(t)
+	_button("확인").pressed.emit()
+	await t.process_frame
+	var checks: Array = cards._sheet.get_children().filter(func(b: Node) -> bool: return b.visible)
+	for card: PaperButton in [checks[0], checks[-1]]:
+		_point(t, card)
+		var slip := cards.slip_rect()
+		t._expect(cards.meaning_text().begins_with(card.text + " "), "sheet: %s -> %s" % [card.text, cards.meaning_text()])
+		t._expect(absf(slip.end.y - (card.get_global_rect().position.y - 6.0)) < 1.0, "sheet: 6 above %s %s" % [card.text, slip])
+		t._expect(slip.position.x >= cards.global_position.x - 0.5 and slip.end.x <= cards.global_position.x + CardPanel.WIDTH + 0.5,
+				"sheet: inside %s" % slip)
+	cards._sheet.close()
+	t._expect(cards.meaning_text() == "", "gone: the sheet closed -> %s" % cards.meaning_text())
+	cards.folded = false
+
+	# Every card of a full level, open: inside the width and above its card.
+	for number in [24, 43]:
+		await _open_cards(t, number)
+		cards.folded = false
+		await t.process_frame
+		var bad: Array = []
+		for card: PaperButton in cards._cards:
+			_point(t, card)
+			var slip := cards.slip_rect()
+			if not slip.has_area() or slip.position.x < cards.global_position.x - 0.5 or slip.end.x > cards.global_position.x + CardPanel.WIDTH + 0.5 \
+					or absf(slip.end.y - (card.get_global_rect().position.y - 6.0)) > 1.0:
+				bad.append([card.text, slip])
+		if number == 24:
+			t._expect(bad.is_empty(), "above: %d %s" % [number, bad])
+	_point_away(t)
+	t._expect(cards.meaning_text() == "" and not cards.slip_rect().has_area(), "above: gone")
+
+	# The free line under the cards.
+	await _open_cards(t, 3)
+	cards.note = "덧붙이는 말"
+	t._expect(cards.note_rect().position.y >= cards._cards[-1].get_rect().end.y and cards.global_position.y + cards.note_rect().end.y <= 776.0,
+			"note: under the cards %s" % cards.note_rect())
+	await _open_cards(t, 6)
+	t._expect(cards.note == "" and not cards.note_rect().has_area(), "note: not on another level")
+
+
+func test_meaning_over_log(t: SceneTree) -> void:
+	var cards := _screen.cards
+	await _open_cards(t, 24)
+	var card: PaperButton = cards._cards[0]
+	var log_rect := Rect2(_screen.code.global_position + Vector2(0, _screen.code.size.y - 40.0), Vector2(_screen.code.size.x, 40))
+	_point(t, card)
+	t._expect(cards.slip_rect().end.y < card.get_global_rect().position.y, "log: above the card without an error")
+	t._expect(cards.slip_rect().intersects(log_rect), "log: it lies over the log line %s %s" % [cards.slip_rect(), log_rect])
+	_point_away(t)
+	t._expect(not cards.slip_rect().has_area(), "log: and goes away at once")
+	_screen.log_line("줄 1: 앞이 막혀 있어요.", "error")
+	_point(t, card)
+	t._expect(cards.slip_rect().position.y >= card.get_global_rect().end.y + 5.0, "log: under the card with an error %s" % cards.slip_rect())
+	t._expect(not cards.slip_rect().intersects(log_rect), "log: the error stays readable")
+	_point_away(t)
+	_screen.code.clear_log()
+	_point(t, card)
+	t._expect(cards.slip_rect().end.y < card.get_global_rect().position.y, "log: above again")
+	_point_away(t)
+
+
+func test_new_dots(t: SceneTree) -> void:
+	for number in [1, 5, 6]:
+		await _open_cards(t, number)
+		var dotted: Array = _screen.cards._cards.filter(func(b: PaperButton) -> bool: return b.has_meta("new"))
+		var wanted: Array = Array(CommandCards.new_labels(_index(number))).map(
+				func(label: String) -> String: return label.replace("...", "…"))
+		var found: Array = dotted.map(func(b: PaperButton) -> String: return b.text)
+		found.sort()
+		wanted.sort()
+		t._expect(found == wanted, "dots: level %d %s" % [number, found])
 
 
 func test_run_buttons(t: SceneTree) -> void:
@@ -1538,7 +1719,8 @@ func test_contrast(t: SceneTree) -> void:
 	var pairs := {"line number": [CodePanel.RUN_LINE_NO, Paper.RUN_LINE], "code on error": [Paper.CODE_TEXT, CodePanel.ERROR_LINE],
 			"error number": [CodePanel.RUN_LINE_NO, CodePanel.ERROR_LINE], "comment": [CodePanel.COMMENT, Paper.CODE_BG],
 			"true": CodePanel.RESULT[true], "false": CodePanel.RESULT[false],
-			"over the goal": [Paper.CORAL, Paper.PAPER], "value on marker": [Paper.VALUE, Paper.MARKER], "on the run button": [Color.WHITE, Color("#1FA19A")]}
+			"over the goal": [Paper.CORAL, Paper.PAPER], "meaning": [Paper.INK, Paper.PAPER], "meaning hint": [Paper.SOFT, Paper.PAPER],
+			"value on marker": [Paper.VALUE, Paper.MARKER], "on the run button": [Color.WHITE, Color("#1FA19A")]}
 	for kind in CommandCards.KINDS:
 		pairs[kind + " running"] = [Paper.CODE_KIND[kind], Paper.RUN_LINE]
 		pairs[kind + " on error"] = [Paper.CODE_KIND[kind], CodePanel.ERROR_LINE]

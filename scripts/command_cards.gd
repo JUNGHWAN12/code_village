@@ -263,6 +263,21 @@ static func for_level(level: Dictionary) -> Array[Dictionary]:
 	return cards
 
 
+## The labels of the cards that no earlier level (in play order) has, in the order of for_level().
+static func new_labels(index: int) -> PackedStringArray:
+	var seen := {}
+	for earlier: int in Levels.order():
+		if earlier == index:
+			break
+		for card in for_level(Levels.ALL[earlier]):
+			seen[card["label"]] = true
+	var out := PackedStringArray()
+	for card in for_level(Levels.ALL[index]):
+		if not seen.has(card["label"]):
+			out.append(card["label"])
+	return out
+
+
 ## The cards as rows, commands first, then checks, flow and values; a new kind does not start a
 ## new row. `measure` gives the width of a label. The first row is narrower: two buttons sit
 ## beside it.

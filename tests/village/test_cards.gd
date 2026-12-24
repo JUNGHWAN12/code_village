@@ -7,6 +7,7 @@ const BEFORE: String = "res://tests/village/cards_before.json"
 func run(t: SceneTree) -> void:
 	test_same_cards(t)
 	test_tips(t)
+	test_new_labels(t)
 	test_rows(t)
 	test_banned_text(t)
 	test_level_data(t)
@@ -54,6 +55,24 @@ func test_tips(t: SceneTree) -> void:
 	t._expect(tips["print()"] == "값을 실행 기록에 보여 줘요", "cards: print() tip -> %s" % tips["print()"])
 	t._expect(tips["get_x()"] == "로봇의 가로 위치 (판 위에 적힌 숫자)", "cards: get_x() tip -> %s" % tips["get_x()"])
 	t._expect(tips["get_y()"] == "로봇의 세로 위치 (판 왼쪽에 적힌 숫자)", "cards: get_y() tip -> %s" % tips["get_y()"])
+
+
+func test_new_labels(t: SceneTree) -> void:
+	var new_of := func(number: int) -> Array: return Array(CommandCards.new_labels(Levels.order()[number - 1]))
+	t._expect(new_of.call(1) == ["move()"], "new: level 1 -> %s" % [new_of.call(1)])
+	t._expect(new_of.call(5).is_empty(), "new: level 5 -> %s" % [new_of.call(5)])
+	var six: Array = new_of.call(6)
+	six.sort()
+	var wanted: Array = ["if ...:", "is_blocked()", "on_apple()", "at_goal()", "not"]
+	wanted.sort()
+	t._expect(six == wanted, "new: level 6 -> %s" % [six])
+	var all: Array = []
+	for number in range(1, Levels.ALL.size() + 1):
+		all.append_array(new_of.call(number))
+	var once := {}
+	for label: String in all:
+		once[label] = true
+	t._expect(all.size() == 129 and once.size() == 129, "new: every card is new once -> %d, %d different" % [all.size(), once.size()])
 
 
 func test_rows(t: SceneTree) -> void:
