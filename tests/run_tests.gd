@@ -556,6 +556,9 @@ except Oops:
 		var ok_entry: bool = Dialogue.CAST.has(d.get("who", "")) and not d.get("intro", []).is_empty() \
 				and String(d.get("success", "")) != "" and d.get("hints", []).size() >= 1
 		_expect(ok_entry, "dialogue %d has a known speaker, intro, hints and success" % (i + 1))
+		# Said for every solution, also a long one or one without what the level teaches.
+		var claims := ["줄로", "줄 만에", "줄이면", "한 번에", "반복으로", "연장을", "놀라게 하지"].filter(func(claim: String) -> bool: return claim in d["success"])
+		_expect(claims.is_empty(), "dialogue %d: the words after success are true for every solution %s" % [i + 1, claims])
 	for style in Dialogue.FAIL:
 		for kind in ["apples", "goal", "error", "other", "order", "report", "rule", "speech"]:
 			_expect(Dialogue.FAIL[style].has(kind), "fail style %s has %s" % [style, kind])

@@ -23,7 +23,7 @@ func show_level(world: GridWorld, level: int) -> void:
 	_goal = world.goal
 	var number := Levels.number(level)
 	if number in StageLayout.BASKETS:
-		_basket = BoardParts.Toy.new("basket", _goal + StageLayout.BASKET, StageLayout.TILE_TOP)
+		_basket = BoardParts.Toy.new("basket", _goal + StageLayout.BASKET)
 	note.noted = number == StageLayout.NOTED
 	show_note()
 
@@ -38,15 +38,6 @@ func lay_out() -> void:
 	note.plan = _stage.plan
 	note.goal = _goal
 	note.queue_redraw()
-
-
-## The basket goes down to the lawn beside the goal when a robot comes, like the flag goes to the back.
-func make_way() -> void:
-	if _basket == null:
-		return
-	var home := StageLayout.point(_stage.plan, _goal + StageLayout.BASKET)
-	var aside := StageLayout.point(_stage.plan, _goal + StageLayout.BASKET_ASIDE, 0.0)
-	_basket.move(home.lerp(aside, _stage.crowding(StageLayout.point(_stage.plan, _goal))))
 
 
 func show_note() -> void:
@@ -84,20 +75,30 @@ class Note:
 			out.append(from.bezier_interpolate(Vector2(from.x, lerpf(from.y, to.y, 0.6)), Vector2(lerpf(from.x, to.x, 0.4), to.y), to, i / 12.0))
 		return out
 
-	## All of it.
-	func box() -> Rect2:
-		var out := text_box()
-		for point in arrow():
+	## With the head and the paper around them.
+	func arrow_box() -> Rect2:
+		var line := arrow()
+		var out := Rect2(line[0], Vector2.ZERO)
+		for point in line:
+			out = out.expand(point)
+		for point in _head(line):
 			out = out.expand(point)
 		return out.grow(UNDER_WIDTH / 2.0)
+
+	## All of it.
+	func box() -> Rect2:
+		return text_box().grow(UNDER_WIDTH / 2.0).merge(arrow_box())
+
+	func _head(line: PackedVector2Array) -> PackedVector2Array:
+		var tip := line[-1]
+		var back := tip.direction_to(line[-3])
+		return PackedVector2Array([tip + back.rotated(0.6) * HEAD, tip, tip + back.rotated(-0.6) * HEAD])
 
 	func _draw() -> void:
 		if plan.is_empty() or not plan["note"].has_area():
 			return
 		var line := arrow()
-		var tip := line[-1]
-		var back := tip.direction_to(line[-3])
-		var head := PackedVector2Array([tip + back.rotated(0.6) * HEAD, tip, tip + back.rotated(-0.6) * HEAD])
+		var head := _head(line)
 		var font := Paper.font("body")
 		var words := text_box()
 		var base := words.position + Vector2(0, font.get_ascent(TEXT_SIZE))

@@ -129,35 +129,45 @@ func test_basket(t: SceneTree, stage: Stage) -> void:
 			with.append(number)
 	t._expect(with == [1, 2], "stage: Marta's basket is on levels 1 and 2 only -> %s" % [with])
 
-	for number in [1, 2]:
-		_open(stage, number)
-		var basket: BoardParts.Toy = _baskets(stage)[0]
-		var cell: float = stage.plan["cell"]
-		var goal := StageLayout.point(stage.plan, _world.goal)
-		var home := basket.position
-		var off := (home - goal) / cell
-		t._expect(off.x > 0.2 and off.y > 0.1 and off.x < 0.5 and off.y < 0.5 * StageLayout.TILT, "stage: right in front of the flag, on its board -> %s" % off)
-		# It hides nothing of the flag and most of the ring stays in view.
-		var flag_hidden := _covered(basket, stage._flags[0])
-		t._expect(flag_hidden == 0, "stage: the basket hides nothing of the flag -> %d pixels" % flag_hidden)
-		var ring_hidden := 0
-		for i in 360:
-			var on_ring := goal + Vector2.from_angle(TAU * i / 360.0) * Vector2(1.0, StageLayout.TILT) * BoardParts.Ring.RADIUS * cell
-			ring_hidden += int(_is_on(basket, on_ring))
-		t._expect(ring_hidden < 90, "stage: three quarters of the ring are in view -> %d degrees hidden" % ring_hidden)
+	# It belongs to the goal, but the goal, the flag and the board are seen whole.
+	for area: Rect2 in [AREA, Rect2(664, 206, 905, 940), Rect2(664, 256, 905, 510)]:
+		stage.area = area
+		for number in [1, 2]:
+			_open(stage, number)
+			var basket: BoardParts.Toy = _baskets(stage)[0]
+			var name := "level %d, %d px high" % [number, area.size.y]
+			var cell: float = stage.plan["cell"]
+			var goal := StageLayout.point(stage.plan, _world.goal)
+			var home := basket.position
+			var seen := _seen(basket)
+			t._expect(area.encloses(seen) and seen.position.x - goal.x < 0.6 * cell and absf(seen.end.y - goal.y) < 0.6 * cell,
+					"stage: the basket is right beside the goal, %s -> %s" % [name, (seen.position - goal) / cell])
+			t._expect(_ring_covered(basket, goal, cell) == 0, "stage: it hides nothing of the ring, %s -> %d" % [name, _ring_covered(basket, goal, cell)])
+			t._expect(_covered(basket, stage._flags[0]) == 0, "stage: nor of the flag, %s" % name)
+			var on_board := 0
+			for path_cell: Vector2i in stage.plan["path"]:
+				var size := Vector2(cell, cell * StageLayout.TILT)
+				var face := Rect2(StageLayout.point(stage.plan, path_cell) - size / 2.0, size)
+				var both := Rect2i(face.intersection(seen))
+				for y in range(both.position.y, both.end.y):
+					for x in range(both.position.x, both.end.x):
+						on_board += int(_is_on(basket, Vector2(x, y)))
+			t._expect(on_board == 0, "stage: nor of the boards, %s -> %d pixels" % [name, on_board])
+			stage.robot(0).place(Vector2(_world.goal), 1)
+			stage._make_way()
+			t._expect(basket.position == home and _covered(basket, stage._flags[0]) == 0, "stage: it stays when a robot comes, %s" % name)
+			stage.reset(_world)
+	stage.area = AREA
 
-		var robot := stage.robot(0)
-		robot.place(Vector2(_world.goal) + Vector2.LEFT, 1)
-		stage._make_way()
-		t._expect(basket.position == home, "stage: the basket stays while the robot is one cell away")
-		robot.place(Vector2(_world.goal), 1)
-		stage._make_way()
-		var body: Rect2 = Sprites.info("robot_090")["box"]
-		var right: float = robot.position.x + (body.end.x - Sprites.info("robot_090")["foot"].x) / StageLayout.PICTURE_CELL * cell
-		t._expect(_seen(basket).position.x >= right, "stage: and goes aside for a robot, not under it -> %.0f, %.0f" % [_seen(basket).position.x, right])
-		t._expect(AREA.encloses(_seen(basket)), "stage: it stays on the lawn")
-		stage.reset(_world)
-		t._expect(basket.position == home, "stage: and comes back")
+
+## How many places on the stroke of the ring, edge included, are under the toy.
+func _ring_covered(toy: BoardParts.Toy, goal: Vector2, cell: float) -> int:
+	var count := 0
+	for i in 360:
+		for across: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+			var radius := BoardParts.Ring.RADIUS + across * (BoardParts.Ring.WIDTH + 0.014)
+			count += int(_is_on(toy, goal + Vector2.from_angle(TAU * i / 360.0) * Vector2(1.0, StageLayout.TILT) * radius * cell))
+	return count
 
 
 func test_goal_note(t: SceneTree, stage: Stage) -> void:
@@ -180,6 +190,7 @@ func test_goal_note(t: SceneTree, stage: Stage) -> void:
 		t._expect(stage.plan["note"].encloses(drawn), "stage: the note stays where the layout keeps room -> %s in %s" % [drawn, stage.plan["note"]])
 		var flag := _seen(stage._flags[0])
 		t._expect(not flag.intersects(note.text_box()), "stage: the words are beside the flag, not behind it")
+		t._expect(not note.arrow_box().intersects(_seen(_baskets(stage)[0])), "stage: the arrow and the basket do not touch")
 		var tip: Vector2 = note.arrow()[-1]
 		var goal := StageLayout.point(stage.plan, _world.goal)
 		t._expect(tip.distance_to(goal) < 0.7 * stage.plan["cell"], "stage: the arrow ends at the goal -> %.2f cells" % (tip.distance_to(goal) / stage.plan["cell"]))

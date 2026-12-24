@@ -10,6 +10,8 @@ const NUMBERED: Array[int] = [13, 21, 22, 23, 43, 45, 46]
 const FOGGY: Array[int] = [9, 31, 39]
 ## Pixels of the pictures for one cell.
 const PICTURE_CELL := 192.0
+## Maps where the flag, at rest or put aside, and the villager cannot help overlapping near the goal.
+const FLAG_BEFORE: Dictionary = {"16:9": ["7.2"], "5:4": ["7.2"], "long request": ["7.2", "39.1"]}
 ## Maps without room for a road to the chapter's building.
 const NO_ROAD: Dictionary = {"16:9": ["3.1"], "5:4": [], "long request": ["3.1"]}
 
@@ -267,11 +269,29 @@ func test_near_the_path(t: SceneTree, plans: Array[Dictionary], screen: String) 
 						return _top_face(plan, cell).grow(0.05 * plan["cell"]).has_point(road[road.size() - 1]))
 			if not plan["roads"].any(arrives):
 				no_road.append(e["name"])
+	var before: Array = []
+	var hidden: Array = []
+	for e in plans:
+		var plan: Dictionary = e["plan"]
+		var villager := _villager(e)
+		var cells: Array = plan["path"].filter(func(cell: Vector2i) -> bool: return e["rows"][cell.y][cell.x] == "G")
+		for cell: Vector2i in cells:
+			for way: Vector2 in [Vector2.ZERO, StageLayout.FLAG_ASIDE]:
+				var flag := _picture(plan, "flag", Vector2(cell) + way, 1.0)
+				flag.position.y -= StageLayout.TILE_TOP * StageLayout.LIFT * plan["cell"]
+				for prop: Dictionary in plan["props"]:
+					var in_front: bool = prop["at"].y > StageLayout.flag_line(Vector2(cell) + way)
+					if in_front and flag.intersects(_picture(plan, prop["sprite"], prop["at"], prop["size"])):
+						hidden.append("%s %s" % [e["name"], prop["sprite"]])
+				if flag.intersects(villager) and e["name"] not in before:
+					before.append(e["name"])
+	t._expect(hidden.is_empty(), "layout %s: nothing stands before a flag, also put aside %s" % [screen, hidden])
+	t._expect(before == FLAG_BEFORE[screen], "layout %s: the flag, also put aside, and the villager are clear of each other but for %s -> %s" % [screen, FLAG_BEFORE[screen], before])
 	t._expect(far.is_empty(), "layout %s: the villager is 2.5 cells from the path or less %s" % [screen, far])
 	t._expect(doors >= 9 and no_road == NO_ROAD[screen], "layout %s: a road from the door of the building to the path, but for %s -> %s" % [screen, NO_ROAD[screen], no_road])
 
 
-## Beside the flag of level 1 there is room for a few words, and beside the baskets for them to go aside.
+## Beside the flag of level 1 there is room for a few words, and the baskets stand free.
 func test_note(t: SceneTree) -> void:
 	for area: Rect2 in [AREA, TALL_AREA, SHORT_AREA]:
 		var noted: Array = []
@@ -282,7 +302,7 @@ func test_note(t: SceneTree) -> void:
 		for number: int in StageLayout.BASKETS:
 			var plan := _plan(number, 0, area)
 			var goal := Vector2(5, 1)
-			var free: Array[Rect2] = [_picture(plan, "basket", goal + StageLayout.BASKET_ASIDE, 1.0)]
+			var free: Array[Rect2] = [_picture(plan, "basket", goal + StageLayout.BASKET, 1.0)]
 			if number == StageLayout.NOTED:
 				free.append(plan["note"])
 				t._expect(area.encloses(plan["note"]) and not plan["path"].any(func(cell: Vector2i) -> bool: return _top_face(plan, cell).intersects(plan["note"])),

@@ -146,7 +146,7 @@ const LEVELS: Array[Dictionary] = [
 		"who": "granny",
 		"intro": ["사과가 일곱 개나 줄지어 있구나!", "같은 일을 일곱 번 적기는 힘들지? 반복을 써 보렴."],
 		"hints": ["[code]move()[/code] 하고 [code]pick()[/code] 하는 일이 계속 되풀이되는구나.", "[code]repeat 7:[/code] 아래에 되풀이할 줄을 들여써 보렴."],
-		"success": "네 줄로 해냈다니, 정말 똑똑하구나!",
+		"success": "사과 일곱 개를 다 주웠구나. 정말 똑똑하구나!",
 	},
 	{
 		"who": "granny",
@@ -190,7 +190,7 @@ const LEVELS: Array[Dictionary] = [
 		"who": "boris",
 		"intro": ["같은 동작을 자꾸 적는 건 시간 낭비지.", "'n칸 걷기' 명령을 직접 만들어 쓰게나."],
 		"hints": ["[code]def walk(n):[/code] 로 새 명령을 만들 수 있네.", "만든 뒤에는 [code]walk(3)[/code] 처럼 불러 쓰면 돼."],
-		"success": "좋은 연장을 만들었군. 두고두고 쓰게.",
+		"success": "길 끝까지 제대로 왔군. 솜씨가 믿음직해.",
 	},
 	{
 		"who": "boris",
@@ -286,7 +286,7 @@ const LEVELS: Array[Dictionary] = [
 		"who": "toma",
 		"intro": ["또 쪽지 배달이에요! 이번엔 if 없이 해 볼까요?", "딕셔너리에 명령을 담아 두면 쪽지 글자로 바로 꺼내 쓸 수 있어요."],
 		"hints": ["명령 이름에 괄호를 안 붙이면 명령 자체를 값으로 담을 수 있어요. [code]{\"F\": move}[/code]", "[code]act[step]()[/code] 은 딕셔너리에서 꺼낸 명령을 실행해요."],
-		"success": "세 줄로 배달 끝! 정말 깔끔해요.",
+		"success": "쪽지대로 배달 끝! 정말 고마워요.",
 	},
 	{
 		"who": "olga",
@@ -323,7 +323,7 @@ const LEVELS: Array[Dictionary] = [
 		"who": "igor",
 		"intro": ["내 말들이 길을 왔다 갔다 하는군.", "부딪히면 Blocked 오류가 나지. 잡아서 잠깐 기다렸다 가게."],
 		"hints": ["[code]try: move()[/code] 를 해 보고, [code]except Blocked:[/code] 에서 [code]wait()[/code] 하게.", "기다리는 동안 말이 한 칸 지나가지. 그다음에 다시 가면 돼."],
-		"success": "말을 놀라게 하지 않고 지나갔군. 훌륭해!",
+		"success": "말이 오가는 길을 무사히 지나왔군. 훌륭해!",
 	},
 	# Added later (same order as the end of Levels.ALL)
 	{

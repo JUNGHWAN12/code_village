@@ -18,7 +18,6 @@ const FADE := 48.0  # where a village goes on beyond the view, it fades into the
 const SHADOW_FADE := 22.0  # and so do shadows that fall beside the lawn on the right
 const HEADROOM := 120.0  # above the area, for roofs and for whoever jumps in front of them
 const SMALLEST_AREA := Vector2(200, 200)  # in less there is no village to see
-const ASIDE := Vector2(0.42, -0.33)  # in cells: where the flag makes way for a robot, at the back of the board
 
 ## The part of this control for the village. Roofs and treetops stand up to StageLayout.ROOF_OVER above it.
 var area := Rect2(0, 0, 905, 560):
@@ -351,16 +350,10 @@ func _process(_delta: float) -> void:
 func _make_way() -> void:
 	for flag in _flags:
 		var home := StageLayout.point(plan, flag.at, flag.height)
-		flag.move(home + ASIDE * Vector2(1.0, StageLayout.TILT) * plan["cell"] * crowding(home))
-	_map_things.make_way()
-
-
-## 0 while every robot is a cell or more away from this place on the boards, 1 when one is there.
-func crowding(place: Vector2) -> float:
-	var nearest := 1.0
-	for one: RobotView in _robots.slice(0, _robot_count):
-		nearest = minf(nearest, ((one.position - place) / Vector2(1.0, StageLayout.TILT)).length() / plan["cell"])
-	return smoothstep(1.0, 0.4, nearest)
+		var nearest := 1.0
+		for one: RobotView in _robots.slice(0, _robot_count):
+			nearest = minf(nearest, ((one.position - home) / Vector2(1.0, StageLayout.TILT)).length() / plan["cell"])
+		flag.move(home + StageLayout.FLAG_ASIDE * Vector2(1.0, StageLayout.TILT) * plan["cell"] * smoothstep(1.0, 0.4, nearest))
 
 
 ## Keeps the robot of a wide village in the middle, except at the ends.

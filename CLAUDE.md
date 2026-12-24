@@ -23,7 +23,7 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out
   where everything stands (no drawing), `board_parts.gd` (`BoardParts`) has what is drawn on the lawn (things
   standing up, path boards, goal rings, wheel tracks), `map_things.gd` (`MapThings`) what only some levels have (the
-  basket on the goal of levels 1 and 2, "여기가 목표예요" on level 1 until it is solved: `Stage.goal_note`),
+  basket beside the goal of levels 1 and 2, "여기가 목표예요" on level 1 until it is solved: `Stage.goal_note`),
   `lawn.gd` paints the ground once per map, `robot_view.gd` and `villager_view.gd` are the figures, `sprites.gd` reads `assets/sprites.json`.
 - `scripts/chapter_menu.gd` and `ui/theme.tres` belong to the old look. The game does not use them; they stay until
   the chapter map replaces them (stage 3).
@@ -76,12 +76,13 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
 - Not drawn yet (stage 2): doors, signposts, horses, name plates, parcels, fog, some buildings and villagers.
   The rules for them work.
 - Keep things that look collectible (crates, barrels, baskets) away from the path in the village. The one basket
-  on the goal of levels 1 and 2 is Marta's: she speaks of it.
+  beside the goal of levels 1 and 2 is Marta's: she speaks of it.
 
 ## Villagers (quest givers)
 - `scripts/dialogue.gd`: `CAST` (name, speech style; the keys are also picture names) and `LEVELS[i]` (intro, hints,
   success) for `Levels.ALL[i]`; failure lines come from the speaker's style in `FAIL`, lines about a missed star from
   `STAR` (`Dialogue.star_hint`; a level can set its own in `star_hints`). The intro lines are not shown yet.
+- `success` is said for every solution, also a long one: nothing in it about the number of lines or the way it was solved.
 - All of it appears in one place, `RequestPanel.say(label, text, mood)`: "힌트 1/3", "다시 볼까요", "부탁 해결".
   `[code]` in the text becomes the code font (`Paper.rich()`). The face there and the villager on the lawn follow
   each other: set the mood of one of them. Moods: `VillagerView.MOODS`.

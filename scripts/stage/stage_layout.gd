@@ -21,17 +21,17 @@ const PICTURE_CELL := 192.0  # pixels of the pictures for one cell
 const NUMBERED: Array[int] = [13, 21, 22, 23, 43, 45, 46]
 const FOG_ON_GOALS: Array[int] = [9, 39]
 const FOG_ON_PATH: Array[int] = [31]
+const FLAG_ASIDE := Vector2(0.42, -0.33)  # in cells: where the flag makes way for a robot, at the back of the board
 const NUMBERS_ROOM := 20.0  # kept free above and left of the path for the numbers
-## Levels with Marta's basket on the goal. In cells from the middle of the goal: where it stands, and where it
-## makes way for a robot, on the lawn. Both goals are at the right end of the path.
+## Levels with Marta's basket. It stands on the lawn right beside the goal, which is at the right end of the path
+## there. In cells from the middle of the goal.
 const BASKETS: Array[int] = [1, 2]
-const BASKET := Vector2(0.33, 0.34)
-const BASKET_ASIDE := Vector2(0.72, 0.30)
+const BASKET := Vector2(0.74, 0.36)
 ## The level with a note beside the flag, which says where the goal is.
 const NOTED := 1
 const NOTE_WIDTH := 136.0  # of the words, in pixels
 const NOTE_ROOM := Rect2(0.52, -0.76, 0.18, 0.86)  # from the middle of the goal, in cells of the screen, words not counted
-const NOTE_TIP := Vector2(0.6, 0.0)  # where the arrow ends
+const NOTE_TIP := Vector2(0.6, -0.12)  # where the arrow ends
 
 const ROOF_OVER := 34.0  # roofs and treetops may stand out above the lawn this far
 const VILLAGER_NEAR := 2.5  # cells from the middle of the nearest board
@@ -80,6 +80,7 @@ var _path: Array[Vector2i] = []
 var _signs: Array[Vector2i] = []
 var _goals: Array[Vector2i] = []
 var _starts: Array[Vector2i] = []
+var _flags: PackedVector2Array = []  # the feet of the flags, at rest and put aside
 var _numbers: bool
 var _number: int  # of the level
 var _note: Rect2
@@ -113,6 +114,12 @@ static func plan(map_rows: Array, chapter: int, level: int, map: int, area: Rect
 static func point(plan: Dictionary, cell: Vector2, height: float = TILE_TOP) -> Vector2:
 	var size: float = plan["cell"]
 	return plan["origin"] + Vector2(cell.x, cell.y * TILT - height * LIFT) * size
+
+
+## A flag stands on the boards, which are higher than the lawn. What has its foot on the lawn below this row (in
+## cells) is drawn in front of a flag at `cell`.
+static func flag_line(cell: Vector2) -> float:
+	return cell.y - TILE_TOP * LIFT / TILT
 
 
 ## "foot" and "box" of a picture in its own pixels (PICTURE_CELL to a cell), also for a planned one. {} = unknown.
@@ -229,6 +236,10 @@ func _put_path(side: float) -> void:
 	_spots.clear()
 	_keep.clear()
 	_columns.clear()
+	_flags.clear()
+	for goal in _goals:
+		for way: Vector2 in [Vector2.ZERO, FLAG_ASIDE]:
+			_flags.append(_on_screen(Vector2(goal.x + way.x, flag_line(Vector2(goal) + way))))
 	var last := Vector2i(-9, -9)
 	for cell in _path:
 		var middle := _on_screen(cell)
@@ -249,7 +260,7 @@ func _put_path(side: float) -> void:
 		_keep.append(Rect2(edge - Vector2(0, NUMBERS_ROOM), Vector2(_box.size.x * _cell, NUMBERS_ROOM)))
 		_keep.append(Rect2(edge - Vector2(NUMBERS_ROOM, 0), Vector2(NUMBERS_ROOM, _box.size.y * _cell * TILT)))
 	if _number in BASKETS and not _goals.is_empty():
-		_keep.append(_picture("basket", _on_screen(Vector2(_goals[0]) + BASKET_ASIDE), 1.0))
+		_keep.append(_picture("basket", _on_screen(Vector2(_goals[0]) + BASKET), 1.0))
 	_note = Rect2()
 	if _number == NOTED and not _goals.is_empty():
 		var goal := _on_screen(_goals[0]) - Vector2(0, TILE_TOP * LIFT * _cell)
@@ -415,12 +426,20 @@ func _off_path(foot: Vector2) -> float:
 	return nearest / _cell
 
 
+## Whether a flag, where it stands or where it goes when a robot comes, and the picture overlap. With a `foot`
+## only if the picture is in front.
+func _meets_flag(box: Rect2, foot: Vector2 = Vector2.INF) -> bool:
+	return Array(_flags).any(func(flag: Vector2) -> bool: return foot.y > flag.y and _picture("flag", flag, 1.0).intersects(box))
+
+
 func _is_near_path(foot: Vector2) -> bool:
 	return _path.any(func(cell: Vector2i) -> bool: return _far(foot, _on_screen(cell)) <= VILLAGER_NEAR)
 
 
-## Whether the thing gets along with the pond, the roads and everything placed so far.
+## Whether the thing gets along with the pond, the roads, the flags and everything placed so far.
 func _fits(thing: Thing) -> bool:
+	if thing.kind != "villager" and _meets_flag(thing.box, thing.foot):
+		return false
 	if _pond.has_area() and _pond.grow(0.08 * _cell).intersects(thing.box):
 		return false
 	var hidden := 0.0
@@ -520,6 +539,8 @@ func _building_cost(box: Rect2, foot: Vector2) -> float:
 			cost += 2.0
 		_:
 			cost += 0.2 * absf(foot.y - _field.get_center().y) / _cell
+	if _meets_flag(box, foot):
+		cost += 3.0
 	return cost + 0.7 * _toys_before(box)
 
 
@@ -551,6 +572,8 @@ func _place_villager(name: String) -> void:
 			if value <= most or not _is_free(box, foot):
 				continue
 			value -= 1.5 * _toys_before(box.grow(-0.12 * _cell))
+			if value > most and _meets_flag(box):
+				value -= 5.0  # more than any way to the goal around here
 			if value > most and not _is_near_path(foot):
 				value -= 10.0  # better on the other side of the path than far behind a building
 			if value <= most:
