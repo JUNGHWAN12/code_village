@@ -22,8 +22,9 @@ It is built in four stages. Now: stage 2, a review build with levels 1 to 8 and 
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
 - The way out of a block (`CodePanel.way_out_lines()`): under a program that ends indented a line of help is drawn for every
   block around its end, from the inside to the outside, never part of the text. A finished plain click on one (not the
-  press, a drag or a double-click) puts the caret on a line with that indentation, further down on one without. A new press
-  of arrow down on the last line (not the repeats of a held one) leaves one block. A run ends a click that is still held.
+  press, a drag or a double-click) puts the caret into the row it stands at, with that indentation; further down is the
+  outermost one. A new press of arrow down on the last line of the program or an empty one under it (not the repeats of a
+  held one) is a click on the first line of the help, and without help only an arrow. A run ends a click that is still held.
   Notes in the message line of the editor (`_show_note`) are no log entries and go with the next change of the text, the one
   about a number stands while the number is selected, also after undo and redo, but never over a newer message.
   A value card behind a complete line is not glued on: a condition becomes `if ...:` on a line of its own, others are refused.

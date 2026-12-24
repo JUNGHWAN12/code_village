@@ -112,8 +112,9 @@ var _entries: int = 0  # how many there were
 var _note_version: int = -1  # of the text while a note stands in place of the entry, -1 = none does
 var _note_of_slot: bool = false  # the note goes as soon as no part is selected any more
 ## A press under the program that can still become a click: {"at", "version", "line", "column", "selected",
-## "indent"}, with the caret and the selection of before. A run and every change of the text end it.
+## "way" (see _ways_out())}, with the caret and the selection of before. A run and every change of the text end it.
 var _under: Dictionary = {}
+var _led_out: Dictionary = {}  # {"at", "version"} of the last click, if it led out
 var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the part that waits for a card
 ## {"line", "column"} behind what has just filled a slot and {"caret"} where that card left it. Empty after
 ## anything else.
@@ -650,7 +651,9 @@ func _settle_replay() -> void:
 		return
 	_replayed = false
 	_quiet_version = edit.get_version()
-	for state in _waits:
+	# The same code can come from two presses of a card: the newer one counts.
+	for i in range(_waits.size() - 1, -1, -1):
+		var state := _waits[i]
 		if state["code"] == edit.text:
 			_slot = state["slot"].duplicate()
 			if slot_text() == _slot["text"]:
@@ -677,7 +680,7 @@ func _on_edit_input(event: InputEvent) -> void:
 		_watch_click(event)
 		return
 	if _arrow_leads_out(event):
-		_go_out(_blocks_to_leave(edit.get_caret_line())[0]["indent"])
+		_go_out(way_out_lines()[0])
 		edit.accept_event()
 		return
 	var key := event as InputEventKey
@@ -722,28 +725,38 @@ func visible_lines() -> int:
 
 
 ## The help under the program: a line for every block around its end, from the inside to the outside, each where
-## writing goes on after it. {"text", "indent", "row" (as a line of the code), "rect" (global)}. Only what the caret is not
-## out of yet, and what fits into the editor.
+## writing goes on after it. {"text", "indent", "row" (the line of the code its click leads to), "rect" (global)}. Only
+## what the caret is not out of yet, and what fits into the editor.
 func way_out_lines() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not _way_out_is_open():
 		return out
-	var line := _caret_line()
 	var left := edit.get_total_gutter_width() + edit.get_theme_stylebox("normal").content_margin_left
 	var font := Paper.font("code")
-	var row := _first_free(_from_line(line), "")
-	for block in _blocks_to_leave(line):
-		var top := TOP + (row - edit.scroll_vertical) * LINE
+	for way in _ways_out():
+		var top: float = TOP + (way["row"] - edit.scroll_vertical) * LINE
 		if top + LINE > edit.size.y + 0.5:
 			break
 		if top > TOP - 0.5:
-			var words: String = WAY_OUT % block["name"]
-			var indent: String = block["indent"]
+			var indent: String = way["indent"]
 			var at := left + font.get_string_size(indent.replace("\t", " ".repeat(edit.get_tab_size())), HORIZONTAL_ALIGNMENT_LEFT, -1,
 					edit.get_theme_font_size("font_size")).x
-			out.append({"text": words, "indent": indent, "row": row, "rect": Rect2(global_position + Vector2(at, top),
+			var words: String = WAY_OUT % way["name"]
+			way.merge({"text": words, "rect": Rect2(global_position + Vector2(at, top),
 					Vector2(font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, HELP_SIZE).x, LINE))})
-		row += 1
+			out.append(way)
+	return out
+
+
+## The blocks that the caret is not out of yet, each with the "row" to go on in: an empty line that is there, or one that
+## is still to be made.
+func _ways_out() -> Array[Dictionary]:
+	var line := _caret_line()
+	var out := _blocks_to_leave(line)
+	var row := _from_line(line)
+	for way in out:
+		way["row"] = _first_free(row, way["indent"])
+		row = way["row"] + 1
 	return out
 
 
@@ -831,21 +844,28 @@ func _watch_click(event: InputEventMouse) -> void:
 	if event.button_index != MOUSE_BUTTON_LEFT or event.get_modifiers_mask() != 0:
 		return
 	if event.pressed:
+		# The second press of a double-click has nothing to add: the editor would select the line that the first has made.
+		if event.double_click and not _led_out.is_empty() and _led_out["version"] == edit.get_version() \
+				and event.position.distance_to(_led_out["at"]) <= CLICK_ROOM:
+			edit.accept_event()
+		_led_out = {}
 		if event.double_click or not _way_out_is_open():
 			return
 		var row := int(edit.scroll_vertical + (event.position.y - TOP) / LINE)
-		var indent := ""  # further down it is the outermost block
-		var helped := false
+		var way: Dictionary = {}
 		for line in way_out_lines():
 			if line["row"] == row:
-				indent = line["indent"]
-				helped = true
-		if not helped and (row < edit.get_line_count() or _blocks().is_empty()):
-			return
+				way = line
+		if way.is_empty():
+			if row < edit.get_line_count() or _blocks().is_empty():
+				return
+			# Further down it is the outermost block.
+			var ways := _ways_out()
+			way = ways[-1] if not ways.is_empty() else {"indent": "", "row": _first_free(_last_line() + 1, "")}
 		if edit.has_ime_text():
 			edit.apply_ime()
 		_under = {"at": event.position, "version": edit.get_version(), "line": edit.get_caret_line(), "column": edit.get_caret_column(),
-				"selected": _selection(), "indent": indent}
+				"selected": _selection(), "way": way}
 	# A selection of before is still there where the press could have begun to move the selected text.
 	elif not press.is_empty() and press["version"] == edit.get_version() and _selection() in [Rect2i(), press["selected"]] and _way_out_is_open() \
 			and event.position.distance_to(press["at"]) <= CLICK_ROOM:
@@ -853,7 +873,8 @@ func _watch_click(event: InputEventMouse) -> void:
 		edit.remove_secondary_carets()
 		edit.set_caret_line(press["line"], false)
 		edit.set_caret_column(press["column"], false)
-		_go_out(press["indent"])
+		_go_out(press["way"])
+		_led_out = {"at": event.position, "version": edit.get_version()}
 
 
 ## From line and column to line and column, empty without one.
@@ -863,29 +884,30 @@ func _selection() -> Rect2i:
 	return Rect2i(edit.get_selection_from_line(), edit.get_selection_from_column(), edit.get_selection_to_line(), edit.get_selection_to_column())
 
 
-## A new press of the arrow down on the last line leaves one block; the repeats of a held one only move the caret.
+## A new press of the arrow down on the last line of the program, or on an empty one under it, is a click on the first line
+## of the help. Without one, and for the repeats of a held key, the arrow only moves the caret.
 func _arrow_leads_out(event: InputEvent) -> bool:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or key.keycode != KEY_DOWN or key.get_modifiers_mask() != 0:
 		return false
-	var at := edit.get_caret_line()
-	return at == edit.get_line_count() - 1 and _way_out_is_open() and not _blocks_to_leave(at).is_empty()
+	return edit.get_caret_line() >= _last_line() and not way_out_lines().is_empty()
 
 
-## The caret to an empty line under the program with this indentation. A line that must be made, or gets the
-## indentation, is a step of undo of its own, which also puts the caret back.
-func _go_out(indent: String) -> void:
+## The caret to the row of a way out. Lines that must be made, or an indentation, are a step of undo of their own, which
+## also puts the caret back.
+func _go_out(way: Dictionary) -> void:
+	var indent: String = way["indent"]
+	var line: int = way["row"]
 	if edit.has_ime_text():
 		edit.apply_ime()
 	edit.remove_secondary_carets()
 	edit.deselect()
-	var line := _first_free(_from_line(edit.get_caret_line()), indent)
-	var there := line < edit.get_line_count()
-	if not there or edit.get_line(line) != indent:
+	var missing := maxi(line - edit.get_line_count() + 1, 0)
+	if missing > 0 or edit.get_line(line) != indent:
 		edit.begin_complex_operation()
-		edit.set_caret_line(line if there else line - 1)
-		edit.set_caret_column(edit.get_line(edit.get_caret_line()).length())
-		edit.insert_text_at_caret(indent if there else "\n" + indent)
+		edit.set_caret_line(line - missing)
+		edit.set_caret_column(edit.get_line(line - missing).length())
+		edit.insert_text_at_caret("\n".repeat(missing) + indent)
 		edit.end_complex_operation()
 	edit.set_caret_line(line)
 	edit.set_caret_column(indent.length())
