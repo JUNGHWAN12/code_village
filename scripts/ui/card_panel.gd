@@ -12,7 +12,7 @@ signal book_pressed
 const WIDTH := 592.0
 const CARD := 33.0
 const ROW := 42.0
-const ROWS := 4  # more start folded
+const ROWS := 4  # more stay folded
 const TEXT_SIZE := 16
 const KIND_NAMES: Dictionary = {
 	CommandCards.COMMAND: "명령", CommandCards.CHECK: "확인", CommandCards.FLOW: "흐름", CommandCards.VALUE: "값",
@@ -33,7 +33,7 @@ const DOT := 4.0  # radius of the mark of a new card
 
 var folded: bool = false:
 	set(value):
-		if value != folded:
+		if value != folded and (value or not _must_fold):
 			folded = value
 			_build()
 			folded_changed.emit()
@@ -60,6 +60,7 @@ static var _beside_x: float = -1.0  # where every meaning beside a card begins
 var _new: PackedStringArray = []  # labels no earlier level has
 var _pointed: PaperButton  # the card under the pointer
 var _pointed_card: Dictionary = {}
+var _must_fold: bool = false  # open, the cards would lie on the buttons under them
 var _slip := Slip.new()
 var _level_cards: Array[Dictionary] = []
 var _cards: Array[PaperButton] = []  # the cards, or the names of the kinds
@@ -94,12 +95,14 @@ func _notification(what: int) -> void:
 		_forget()
 
 
-## The cards of a level (an index of Levels.ALL). More than four rows start folded.
+## The cards of a level (an index of Levels.ALL). With more than four rows they stay folded.
 func show_cards(index: int) -> void:
 	_level_cards = CommandCards.for_level(Levels.ALL[index])
 	_new = CommandCards.new_labels(index)
 	note = ""
-	folded = _rows().size() > ROWS
+	_must_fold = _rows().size() > ROWS
+	_fold.visible = not _must_fold
+	folded = _must_fold
 	_build()
 
 
@@ -259,6 +262,12 @@ func _forget() -> void:
 	queue_redraw()
 
 
+## Places the slip anew: the pointer may rest while the log changes under it.
+func _replace_slip() -> void:
+	if _slip.visible:
+		_show_slip()
+
+
 ## Over the card and inside the width of the cards; under it where it would lie on an error in the log.
 func _show_slip() -> void:
 	var card := Rect2(_pointed.position, _pointed.size)
@@ -282,6 +291,8 @@ func _error_rect() -> Rect2:
 	if get_parent() != null:
 		for part in get_parent().get_children():
 			if part is CodePanel:
+				if not part.log_changed.is_connected(_replace_slip):
+					part.log_changed.connect(_replace_slip)
 				return part.error_rect()
 	return Rect2()
 

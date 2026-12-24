@@ -24,6 +24,8 @@ func run(t: SceneTree) -> void:
 	await test_meaning_places(t)
 	await test_meanings(t)
 	await test_meaning_over_log(t)
+	await test_slip_follows_log(t)
+	await test_room_under_cards(t)
 	await test_new_dots(t)
 	test_run_buttons(t)
 	test_counts(t)
@@ -371,19 +373,15 @@ func test_meanings(t: SceneTree) -> void:
 	cards.folded = false
 
 	# Every card of a full level, open: inside the width and above its card.
-	for number in [24, 43]:
-		await _open_cards(t, number)
-		cards.folded = false
-		await t.process_frame
-		var bad: Array = []
-		for card: PaperButton in cards._cards:
-			_point(t, card)
-			var slip := cards.slip_rect()
-			if not slip.has_area() or slip.position.x < cards.global_position.x - 0.5 or slip.end.x > cards.global_position.x + CardPanel.WIDTH + 0.5 \
-					or absf(slip.end.y - (card.get_global_rect().position.y - 6.0)) > 1.0:
-				bad.append([card.text, slip])
-		if number == 24:
-			t._expect(bad.is_empty(), "above: %d %s" % [number, bad])
+	await _open_cards(t, 24)
+	var bad: Array = []
+	for card: PaperButton in cards._cards:
+		_point(t, card)
+		var slip := cards.slip_rect()
+		if not slip.has_area() or slip.position.x < cards.global_position.x - 0.5 or slip.end.x > cards.global_position.x + CardPanel.WIDTH + 0.5 \
+				or absf(slip.end.y - (card.get_global_rect().position.y - 6.0)) > 1.0:
+			bad.append([card.text, slip])
+	t._expect(bad.is_empty(), "above: 24 %s" % [bad])
 	_point_away(t)
 	t._expect(cards.meaning_text() == "" and not cards.slip_rect().has_area(), "above: gone")
 
@@ -415,6 +413,75 @@ func test_meaning_over_log(t: SceneTree) -> void:
 	_point(t, card)
 	t._expect(cards.slip_rect().end.y < card.get_global_rect().position.y, "log: above again")
 	_point_away(t)
+
+
+## The pointer rests on a card while the log changes.
+func test_slip_follows_log(t: SceneTree) -> void:
+	var cards := _screen.cards
+	await _open_cards(t, 24)
+	var card: PaperButton = cards._cards[0]
+	_point(t, card)
+	var above := cards.slip_rect()
+	_screen.log_line("줄 1: 앞이 막혀 있어요.", "error")
+	t._expect(cards.slip_rect().position.y >= card.get_global_rect().end.y + 5.0, "resting: a new error moves the slip away %s" % cards.slip_rect())
+	_screen.code.clear_log()
+	t._expect(cards.slip_rect() == above, "resting: and it comes back when the error is gone %s" % cards.slip_rect())
+	_point_away(t)
+	_screen.log_line("줄 1: 앞이 막혀 있어요.", "error")
+	t._expect(not cards.slip_rect().has_area(), "resting: a log entry brings no slip back")
+	_screen.code.clear_log()
+
+
+## Whatever is pressed, on any level and in any shape of window, no card reaches the buttons that run the code.
+func test_room_under_cards(t: SceneTree) -> void:
+	var cards := _screen.cards
+	var tall: Array = [20, 23, 39, 41, 42, 43, 45, 46]
+	for window: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1600, 1280)]:
+		t.root.size = window
+		await t.process_frame
+		var bad := {}
+		var button_wrong: Array = []
+		for number in range(1, Levels.ALL.size() + 1):
+			await _open_cards(t, number)
+			var found := _on_run_controls()
+			for press in 2:  # fold or unfold, and back
+				var fold: PaperButton = cards._fold
+				if fold.is_visible_in_tree():
+					_press(t, fold.get_global_rect().get_center())
+					await t.process_frame
+					found.append_array(_on_run_controls())
+				if cards.folded:
+					for name_button: PaperButton in cards._cards.duplicate():
+						name_button.pressed.emit()
+						found.append_array(_on_run_controls())
+						name_button.pressed.emit()
+			if cards._fold.is_visible_in_tree() == (number in tall):
+				button_wrong.append(number)
+			if number in tall:
+				cards.folded = false
+				if not cards.folded:
+					found.append("unfolded")
+			if not found.is_empty():
+				bad[number] = found
+		t._expect(bad.is_empty(), "%s room: no card on a run control, by level %s" % [window, bad])
+		t._expect(button_wrong.is_empty(), "%s room: [펼치기] only where the cards fit, wrong on %s" % [window, button_wrong])
+	t.root.size = Vector2i(1600, 900)
+	await t.process_frame
+
+
+## The cards on show that touch a button or the slider below them.
+func _on_run_controls() -> Array:
+	var cards := _screen.cards
+	var shown: Array = cards._cards.duplicate()
+	if cards._sheet.visible:
+		shown.append_array(cards._sheet.get_children().filter(func(b: Node) -> bool: return b.visible))
+	var controls: Array = [_screen._run, _screen._step, _screen._fast, _screen._reset, _screen._speed, _screen._speed_words]
+	var out: Array = []
+	for card: PaperButton in shown:
+		for control: Control in controls:
+			if card.get_global_rect().intersects(control.get_global_rect()):
+				out.append("%s on %s" % [card.text, control.name if not control is Button else control.text])
+	return out
 
 
 func test_new_dots(t: SceneTree) -> void:

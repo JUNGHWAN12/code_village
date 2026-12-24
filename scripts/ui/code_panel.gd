@@ -8,6 +8,8 @@ extends Control
 
 ## The player (or insert()) changed the code. Not for a text the game puts in.
 signal code_changed
+## The log got another entry or another size.
+signal log_changed
 
 const TOP := 12.0  # above the first line
 const LINE := 32.0
@@ -766,6 +768,7 @@ func _lay_out() -> void:
 	if _error_line >= 0:
 		_show_line(_error_line)
 	queue_redraw()
+	log_changed.emit()
 
 
 ## Where a line of code is, cut off at the edges of the editor.
