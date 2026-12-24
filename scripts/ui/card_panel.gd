@@ -44,11 +44,6 @@ var disabled: bool = false:
 		_sheet.close()
 		for button in _cards:
 			button.disabled = value
-## Without it there is no button 명령 책.
-var has_book: bool = true:
-	set(value):
-		has_book = value
-		_book.visible = value
 ## A line of its own under the cards, only while the meanings stand beside them.
 var note: String = "":
 	set(value):

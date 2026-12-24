@@ -69,7 +69,7 @@ const CAST: Dictionary = {
 ## rule: not exactly one item of each kind. speech: say() never matched the expected greeting.
 const FAIL: Dictionary = {
 	"granny": {
-		"apples": "사과가 {left}개 남았구나. 하나도 빠짐없이 주워 오렴.",
+		"apples": "{what} {left}개 남았구나. 하나도 빠짐없이 주워 오렴.",
 		"goal": "아직 여기까지 못 왔구나. 칸 수를 다시 세어 보렴.",
 		"error": "{line}번째 줄에서 멈췄구나. 빨갛게 칠해진 줄을 살펴보렴.",
 		"other": "이 길에서는 됐는데, 다른 길에서는 안 되는구나. 어느 길에서나 되게 해 보렴.",
@@ -82,7 +82,7 @@ const FAIL: Dictionary = {
 		"speech": "인사를 제대로 해 주렴. 이름과 개수를 넣어서.",
 	},
 	"polite": {
-		"apples": "사과가 {left}개 남았어요. 모두 주워 주세요!",
+		"apples": "{what} {left}개 남았어요. 모두 주워 주세요!",
 		"goal": "아직 목표에 도착하지 못했어요.",
 		"error": "{line}번째 줄에서 문제가 생겼어요. 빨간 줄을 확인해 보세요.",
 		"other": "여기서는 됐지만 다른 경우에는 실패했어요. 그 경우를 보여 드릴게요!",
@@ -95,7 +95,7 @@ const FAIL: Dictionary = {
 		"speech": "인사말이 달라요. 이름과 개수를 넣어 다시 말해 볼까요?",
 	},
 	"gruff": {
-		"apples": "흠, 사과가 {left}개 남았군.",
+		"apples": "흠, {what} {left}개 남았군.",
 		"goal": "아직 멀었네. 다시 해 보게.",
 		"error": "{line}번째 줄이 말썽이군. 빨간 줄을 보게.",
 		"other": "여기선 통했지만 다른 길에선 안 통하는군. 그 길을 보게.",
@@ -108,7 +108,7 @@ const FAIL: Dictionary = {
 		"speech": "인사가 틀렸군. 다시 말해 보게.",
 	},
 	"chief": {
-		"apples": "사과가 {left}개 남았소. 모두 거두어 주시오.",
+		"apples": "{what} {left}개 남았소. 모두 거두어 주시오.",
 		"goal": "아직 목표에 닿지 않은 로봇이 있소.",
 		"error": "{line}번째 줄에서 일이 멈췄소. 빨간 줄을 살펴보시오.",
 		"other": "여기서는 되었으나 다른 경우에는 실패했소. 그 경우를 보여 주겠소.",
@@ -462,4 +462,8 @@ static func speaker(index: int) -> Dictionary:
 static func fail_line(index: int, kind: String, values: Dictionary = {}) -> String:
 	var who := speaker(index)
 	var lines: Dictionary = FAIL.get(who.get("style", "polite"), FAIL["polite"])
-	return String(lines.get(kind, "")).format(values)
+	var data := values
+	if kind == "apples" and not data.has("what"):
+		data = values.duplicate()
+		data["what"] = "사과가"
+	return String(lines.get(kind, "")).format(data)

@@ -54,8 +54,8 @@ func _key_tap(t: SceneTree, keycode: Key, shift: bool = false, ctrl: bool = fals
 
 
 func _result(index: int, goals: Array[Dictionary], mask: int, lines: int, count: int,
-		tips: Array[String] = [], next: int = -1, all_done: bool = false) -> Dictionary:
-	return {
+		tips: Array[String] = [], next: int = -1, all_done: bool = false, kept: int = -1) -> Dictionary:
+	var out := {
 		"index": index,
 		"goals": goals,
 		"mask": mask,
@@ -65,6 +65,9 @@ func _result(index: int, goals: Array[Dictionary], mask: int, lines: int, count:
 		"next": next,
 		"all_done": all_done,
 	}
+	if kept >= 0:
+		out["kept"] = kept
+	return out
 
 
 func _tips_for(index: int, goals: Array[Dictionary], mask: int) -> Array[String]:
@@ -108,6 +111,7 @@ func test_star_rows_and_words(t: SceneTree) -> void:
 			[Levels.star_text(goals_24[2]), "지금 71번", (mask & 4) != 0],
 		]
 		t._expect(card.star_rows() == expected, "rows: level 24 mask %d -> %s" % [mask, card.star_rows()])
+		t._expect(not card.has_kept_row() and card.kept_stars().is_empty(), "kept: omitted/equal hides kept row (mask %d)" % mask)
 		var words := card.shown_text()
 		var has_all := words.contains(success_24)
 		for tip in tips:
@@ -140,6 +144,19 @@ func test_star_rows_and_words(t: SceneTree) -> void:
 	card.open_result(_result(seeded_idx, goals_seed, 0b011, int(Levels.ALL[seeded_idx]["par"]) + 2, 0, [], -1, false))
 	t._expect(card.star_rows()[1][1].ends_with("줄") and card.star_rows()[2][1].ends_with("줄"),
 			"rows: seeded level has two line stars -> %s" % [card.star_rows()])
+
+	# I2: kept-stars line appears iff kept differs from this run's mask, in goal order.
+	for kcase: Array in [
+		[0b001, 0b001, false, []],
+		[0b111, 0b111, false, []],
+		[0b001, 0b111, true, [true, true, true]],
+		[0b001, 0b011, true, [true, true, false]],
+		[0b001, 0b101, true, [true, false, true]],
+		[0b101, 0b111, true, [true, true, true]],
+	]:
+		card.open_result(_result(2, goals_3, kcase[0], 14, 14, [], 3, false, kcase[1]))
+		t._expect(card.has_kept_row() == kcase[2] and card.kept_stars() == kcase[3],
+				"kept: mask=%d kept=%d -> shown=%s stars=%s" % [kcase[0], kcase[1], card.has_kept_row(), card.kept_stars()])
 
 	card.free()
 
@@ -332,21 +349,25 @@ func test_layout_windows_and_style(t: SceneTree) -> void:
 	var tips_24 := _tips_for(23, goals_24, 1)
 
 	var no_tips: Array[String] = []
+	var one_tip_24 := _tips_for(23, goals_24, 0b011)
 	for window: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1600, 1280)]:
 		t.root.size = window
 		await t.process_frame
-		for case: Array in [[7, no_tips], [1, tips_24]]:
-			var case_tips: Array[String] = case[1]
-			screen.show_level(23, goals_24, case[0])
-			screen.result.open_result(_result(23, goals_24, case[0], 12, 80, case_tips, 5, false))
+		# [mask, kept, tips]
+		for case: Array in [[7, 7, no_tips], [1, 1, tips_24], [1, 7, no_tips], [1, 3, one_tip_24]]:
+			var case_tips: Array[String] = case[2]
+			screen.show_level(23, goals_24, case[1])
+			screen.result.open_result(_result(23, goals_24, case[0], 12, 80, case_tips, 5, false, case[1]))
 			await t.process_frame
 			var all := Rect2(Vector2.ZERO, screen.size).grow(0.5)
 			var rect := screen.result.get_global_rect()
-			t._expect(all.encloses(rect), "layout %s mask %d: inside screen %s in %s" % [window, case[0], rect, all])
+			t._expect(all.encloses(rect), "layout %s mask %d kept %d: inside screen %s in %s" % [window, case[0], case[1], rect, all])
+			t._expect(screen.stage.area.grow(0.5).encloses(rect),
+					"layout %s mask %d kept %d: inside village area %s in %s" % [window, case[0], case[1], rect, screen.stage.area])
 			t._expect(rect.size.x == ResultCard.WIDTH and rect.size.y >= ResultCard.HEIGHT,
-					"layout %s mask %d: card size %s" % [window, case[0], rect.size])
+					"layout %s mask %d kept %d: card size %s" % [window, case[0], case[1], rect.size])
 			var center_diff := rect.get_center().distance_to(screen.stage.area.get_center())
-			t._expect(center_diff < 2.0, "layout %s mask %d: centered in village (off by %.1f)" % [window, case[0], center_diff])
+			t._expect(center_diff < 2.0, "layout %s mask %d kept %d: centered in village (off by %.1f)" % [window, case[0], case[1], center_diff])
 			var buttons := screen.result.visible_buttons()
 			var bad: Array = []
 			for i in buttons.size():
@@ -393,21 +414,29 @@ func test_layout_windows_and_style(t: SceneTree) -> void:
 			t._expect(low_contrast.is_empty(), "style %s mask %d: real control contrast >= 4.5 %s" % [window, case[0], low_contrast])
 			t._expect(clipped.is_empty(), "style %s mask %d: text fits box %s" % [window, case[0], clipped])
 
-	# Also verify text fits its box across all 46 levels with all missed-star tips.
-	t.root.size = Vector2i(1600, 900)
-	await t.process_frame
+	# Also verify text fits its box and card stays inside village across all 46 levels (with and without kept row).
 	var clipped_levels: Array = []
-	for i in Levels.ALL.size():
-		var g := Levels.star_goals(Levels.ALL[i], 0, 10)
-		var tips := _tips_for(i, g, 1)
-		screen.result.open_result(_result(i, g, 1, 99, 99, tips, -1, false))
+	var overflow_levels: Array = []
+	for window: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1600, 1280)]:
+		t.root.size = window
 		await t.process_frame
-		if screen.result._words.size.y < screen.result._words.get_content_height():
-			clipped_levels.append("%d (%.0f < %d)" % [Levels.number(i), screen.result._words.size.y, screen.result._words.get_content_height()])
+		for i in Levels.ALL.size():
+			var g := Levels.star_goals(Levels.ALL[i], 0, 10)
+			for kcase: Array in [[1, 1], [1, 0b011], [1, 0b111]]:
+				var tips := _tips_for(i, g, kcase[1])
+				screen.show_level(i, g, kcase[1])
+				screen.result.open_result(_result(i, g, kcase[0], 99, 99, tips, -1, false, kcase[1]))
+				await t.process_frame
+				var rect := screen.result.get_global_rect()
+				if screen.result._words.size.y < screen.result._words.get_content_height():
+					clipped_levels.append("%s/%d/%d" % [window, Levels.number(i), kcase[1]])
+				if not screen.stage.area.grow(0.5).encloses(rect):
+					overflow_levels.append("%s/%d/%d (%s vs %s)" % [window, Levels.number(i), kcase[1], rect, screen.stage.area])
 	t._expect(clipped_levels.is_empty(), "style: all 46 levels fit dialogue box %s" % [clipped_levels])
+	t._expect(overflow_levels.is_empty(), "layout: all 46 levels with kept row stay inside village %s" % [overflow_levels])
 
 	# Custom-drawn star row font sizes and colors.
-	t._expect(ResultCard.STAR_FONT >= 16 and ResultCard.COUNT_FONT >= 16, "style: star row fonts >= 16")
+	t._expect(ResultCard.STAR_FONT >= 16 and ResultCard.COUNT_FONT >= 16 and ResultCard.KEPT_FONT >= 16, "style: star row fonts >= 16")
 	for color: Color in [Paper.INK, Paper.SOFT, Paper.CORAL]:
 		t._expect(Paper.contrast(color, Paper.PAPER) >= 4.5, "contrast: %s on paper %.1f" % [color.to_html(false), Paper.contrast(color, Paper.PAPER)])
 

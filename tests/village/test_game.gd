@@ -1220,12 +1220,82 @@ func test_result_card(t: SceneTree) -> void:
 	await _main.start_run(false, true)
 	t._expect(card.visible and not card.has_next_button(), "result: level 24 hides next button")
 
-	# One star shows missed-star tips on the card.
+	# I2: STEP_3 already has 3 kept stars; a longer 1-star solution shows the kept-stars line and no missed-star tip.
+	var success_3 := String(Dialogue.for_level(STEP_3)["success"])
 	await _open(t, STEP_3, "turn_left()\nturn_right()\n" + sol_3)
-	await _main.start_run(false, true)
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
 	t._expect(card.visible and card.star_rows().map(func(r: Array) -> bool: return r[2]) == [true, false, false],
-			"result: one star shown on card")
-	t._expect(card.shown_text().contains(Dialogue.star_hint(STEP_3, "lines")), "result: missed star tip shown on card")
+			"result: one star shown for this run on card")
+	t._expect(card.has_kept_row() and card.kept_stars() == [true, true, true],
+			"result: kept stars line shows all three gold stars -> %s" % [card.kept_stars()])
+	t._expect(card.shown_text() == success_3, "result: no missed-star tip when all stars are already kept -> %s" % card.shown_text())
+	t._expect(_main.screen.request.tag_text() == "부탁 해결" and _main.screen.request.shown_text() == success_3,
+			"result: top villager line also keeps success words -> %s / %s" % [_main.screen.request.tag_text(), _main.screen.request.shown_text()])
+
+	# I2: fresh level 4 — 1-star clear hides kept row and shows missed-star tips; partial kept stars only tip missing ones.
+	await _start(t, "result_kept")
+	card = _main.screen.result
+	var sol_4: String = Levels.ALL[STEP_4]["solution"]
+	var long_4 := "move()\npick()\n".repeat(7) + "move()\n"
+	await _open(t, STEP_4, long_4 + "turn_left()\nturn_right()\n")
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(card.visible and not card.has_kept_row(), "result: fresh 1-star run hides kept row")
+	t._expect(card.shown_text().contains(Dialogue.star_hint(STEP_4, "lines")) and card.shown_text().contains(Dialogue.star_hint(STEP_4, "steps")),
+			"result: fresh 1-star run tips both missing stars -> %s" % card.shown_text())
+	# Now earn the steps star (mask = 0b101, kept = 0b101) with 14 lines (exact steps, over par lines).
+	await _open(t, STEP_4, long_4)
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(card.visible and not card.has_kept_row(), "result: new best (kept == mask) hides kept row")
+	t._expect(card.shown_text().contains(Dialogue.star_hint(STEP_4, "lines")) and not card.shown_text().contains(Dialogue.star_hint(STEP_4, "steps")),
+			"result: only still-missing lines star tipped -> %s" % card.shown_text())
+	# Re-run the 1-star code (mask = 0b001, kept = 0b101): shows kept row [true, false, true] and tips ONLY lines (not steps).
+	await _open(t, STEP_4, long_4 + "turn_left()\nturn_right()\n")
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(card.visible and card.has_kept_row() and card.kept_stars() == [true, false, true],
+			"result: partial kept stars shown in goal order -> %s" % [card.kept_stars()])
+	t._expect(card.shown_text().contains(Dialogue.star_hint(STEP_4, "lines")) and not card.shown_text().contains(Dialogue.star_hint(STEP_4, "steps")),
+			"result: partial kept stars tip only missing star -> %s" % card.shown_text())
+	t._expect(_main.screen.request.tag_text() == "다시 볼까요"
+			and _main.screen.request.shown_text().contains(Dialogue.star_hint(STEP_4, "lines"))
+			and not _main.screen.request.shown_text().contains(Dialogue.star_hint(STEP_4, "steps")),
+			"result: top request also tips only missing star -> %s" % _main.screen.request.shown_text())
+	# Solve with reference (3 stars, mask = 7, kept = 7): kept row hidden again.
+	await _open(t, STEP_4, sol_4)
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(card.visible and not card.has_kept_row(), "result: 3-star run hides kept row")
+
+	# M1: apples vs mixed items failure lines use exact Korean particle (사과가 / 물건이), no 이(가).
+	await _open(t, STEP_24, "while not at_goal():\n    move()\n")
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(_main.screen.code.log_text() == "목표에 도착했지만 물건이 6개 남았어요.",
+			"m1: level 24 mixed items log -> %s" % _main.screen.code.log_text())
+	t._expect(_main.screen.request.shown_text() == "물건이 6개 남았어요. 모두 주워 주세요!",
+			"m1: level 24 mixed items villager -> %s" % _main.screen.request.shown_text())
+	# Pick non-apples on level 24 so only apples remain: names 사과가.
+	await _open(t, STEP_24, "while not at_goal():\n    move()\n    if item_here() is not None and item_here() != 'apple':\n        pick()\n")
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(_main.screen.code.log_text() == "목표에 도착했지만 사과가 2개 남았어요.",
+			"m1: level 24 only apples left log -> %s" % _main.screen.code.log_text())
+	t._expect(_main.screen.request.shown_text() == "사과가 2개 남았어요. 모두 주워 주세요!",
+			"m1: level 24 only apples left villager -> %s" % _main.screen.request.shown_text())
+	# Level 2 (apple-only level, granny style): names 사과가, no 이(가).
+	await _open(t, 1, "repeat 4:\n    move()\n")
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(_main.screen.code.log_text() == "목표에 도착했지만 사과가 1개 남았어요.",
+			"m1: level 2 apple log -> %s" % _main.screen.code.log_text())
+	t._expect(_main.screen.request.shown_text().begins_with("사과가 1개 남았구나."),
+			"m1: level 2 apple villager -> %s" % _main.screen.request.shown_text())
+
+	# M7: unused CardPanel.has_book property is removed.
+	t._expect(not ("has_book" in _main.screen.cards), "m7: CardPanel.has_book removed")
 
 	# Clearing the 46th level shows "모든 레벨 완료!".
 	await _start(t, "all_done")

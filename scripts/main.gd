@@ -469,7 +469,8 @@ func _evaluate_finish(program: Array) -> Dictionary:
 		var first_clear := progress.add_stars(_level_index, mask)
 		_update_first_step()
 		screen.stage.goal_note = false
-		screen.set_stars(goals, progress.star_mask(_level_index))
+		var kept := progress.star_mask(_level_index)
+		screen.set_stars(goals, kept)
 		var words := String(Dialogue.for_level(_level_index).get("success", ""))
 		screen.request.say("부탁 해결", words, "happy")
 		if not _fast:
@@ -478,7 +479,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			return {}
 		if _fast:
 			screen.stage.robot(0).show_face("happy")
-		var tips := _star_tips(goals, mask)
+		var tips := _star_tips(goals, kept)
 		if not tips.is_empty():
 			screen.request.say("다시 볼까요", " ".join([words] + tips), "happy")
 		var next := ResultCard.next_in(_level_index, REVIEW_LEVELS)
@@ -489,6 +490,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			"index": _level_index,
 			"goals": goals,
 			"mask": mask,
+			"kept": kept,
 			"lines": lines,
 			"count": count,
 			"tips": tips,
@@ -500,7 +502,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			_run_outcome = "short"
 		var f := _world.failure()
 		_log(_failure_text(_world, f), "warn")
-		_villager_fails(f["kind"], {"left": f.get("left", 0)})
+		_villager_fails(f["kind"], {"left": f.get("left", 0), "what": _left_items(_world)})
 		_sfx.play("fail")
 		screen.stage.robot(0).shrug(0.6)
 		return {}
@@ -560,6 +562,13 @@ func _star_goals() -> Array[Dictionary]:
 	return Levels.star_goals(Levels.ALL[_level_index], _map_index, _reference_steps(_level_index, _map_index))
 
 
+## Subject with particle for whatever unpicked items remain on the map.
+static func _left_items(w: GridWorld) -> String:
+	if not w.apples.is_empty() and w.apples.values().all(func(k: String) -> bool: return k == "apple"):
+		return "사과가"
+	return "물건이"
+
+
 ## Log text for GridWorld.failure().
 static func _failure_text(w: GridWorld, f: Dictionary) -> String:
 	match String(f.get("kind", "")):
@@ -568,8 +577,7 @@ static func _failure_text(w: GridWorld, f: Dictionary) -> String:
 				return "코드가 끝났지만 아직 목표에 도착하지 않은 로봇이 있어요."
 			return "코드가 끝났지만 아직 목표에 도착하지 않았어요."
 		"apples":
-			var what := "사과" if w.item_kinds() == ["apple"] else "물건"
-			return "목표에 도착했지만 %s이(가) %d개 남았어요." % [what, int(f["left"])]
+			return "목표에 도착했지만 %s %d개 남았어요." % [_left_items(w), int(f["left"])]
 		"order":
 			return "주문과 배달이 달라요. 주문: %s / 배달: %s" % [GridWorld._show(w.wanted), GridWorld._show(w.delivered)]
 		"report":

@@ -18,6 +18,9 @@ const STAR_ROW := 34.0
 const STAR_ICON := 28
 const STAR_FONT := 19
 const COUNT_FONT := 17
+const KEPT_ROW := 30.0
+const KEPT_ICON := 22
+const KEPT_FONT := 17
 const VILLAGER_TOP := 190.0
 const FACE_SIZE := Vector2(96, 100)
 const NAME_SIZE := 16
@@ -37,8 +40,10 @@ var next_index: int = -1
 var _index: int = -1
 var _goals: Array[Dictionary] = []
 var _mask: int = 0
+var _kept: int = 0
 var _lines: int = 0
 var _count: int = 0
+var _villager_top: float = VILLAGER_TOP
 var _face: String = ""
 var _texture: Texture2D
 var _picked: bool = false  # closed by choosing an action or by the game, not dismissed to replay
@@ -93,14 +98,15 @@ static func next_in(index: int, levels: Array) -> int:
 	return -1
 
 
-## {"index": int, "goals": Array[Dictionary], "mask": int (this run), "lines": int, "count": int,
-##  "tips": Array[String], "next": int (-1 = none), "all_done": bool}
+## {"index": int, "goals": Array[Dictionary], "mask": int (this run), "kept": int (saved after run),
+##  "lines": int, "count": int, "tips": Array[String], "next": int (-1 = none), "all_done": bool}
 func open_result(result: Dictionary) -> void:
 	_index = int(result.get("index", 0))
 	_goals = []
 	for goal: Dictionary in result.get("goals", []):
 		_goals.append(goal)
 	_mask = int(result.get("mask", 0))
+	_kept = int(result.get("kept", _mask))
 	_lines = int(result.get("lines", 0))
 	_count = int(result.get("count", 0))
 	next_index = int(result.get("next", -1))
@@ -157,6 +163,20 @@ func star_rows() -> Array:
 			"steps", "ops":
 				now = "지금 %d번" % _count
 		out.append([Levels.star_text(_goals[i]), now, won])
+	return out
+
+
+func has_kept_row() -> bool:
+	return _kept != _mask
+
+
+## [earned_0, earned_1, earned_2] in goal order when kept differs from this run, else [].
+func kept_stars() -> Array[bool]:
+	if _kept == _mask:
+		return []
+	var out: Array[bool] = []
+	for i in _goals.size():
+		out.append((_kept & (1 << i)) != 0)
 	return out
 
 
@@ -360,11 +380,13 @@ func _on_next_pressed() -> void:
 
 
 func _lay_out(text_left: float, text_width: float, line_count: int, has_body: bool) -> void:
-	var dialogue_top := VILLAGER_TOP + 26.0
+	var kept_h := (KEPT_ROW + 4.0) if has_kept_row() else 0.0
+	_villager_top = VILLAGER_TOP + kept_h
+	var dialogue_top := _villager_top + 26.0
 	var content_h := float(_words.get_content_height()) if has_body else 0.0
 	var body_h := maxf(line_count * BODY_LINE, content_h)
 	var words_h := maxf(BODY_LINE, ceilf(body_h) + 2.0)
-	var villager_bottom := maxf(VILLAGER_TOP + (FACE_SIZE.y + 4.0 if _texture != null else 0.0), dialogue_top + words_h)
+	var villager_bottom := maxf(_villager_top + (FACE_SIZE.y + 4.0 if _texture != null else 0.0), dialogue_top + words_h)
 	var buttons_top := maxf(HEIGHT - PAD_BOTTOM - NEXT_SIZE.y, villager_bottom + 18.0)
 	var card_h := buttons_top + NEXT_SIZE.y + PAD_BOTTOM
 
@@ -372,8 +394,8 @@ func _lay_out(text_left: float, text_width: float, line_count: int, has_body: bo
 	_title.position = Vector2(PAD_X, PAD_TOP)
 	_title.size = Vector2(WIDTH - PAD_X * 2, 34)
 	_stars.position = Vector2(PAD_X, STAR_TOP)
-	_stars.size = Vector2(WIDTH - PAD_X * 2, STAR_ROW * 3)
-	_speaker.position = Vector2(text_left, VILLAGER_TOP)
+	_stars.size = Vector2(WIDTH - PAD_X * 2, STAR_ROW * 3 + kept_h)
+	_speaker.position = Vector2(text_left, _villager_top)
 	_speaker.size = Vector2(text_width, 22)
 	_words.position = Vector2(text_left, dialogue_top)
 	_words.size = Vector2(text_width, words_h)
@@ -390,11 +412,11 @@ func _lay_out(text_left: float, text_width: float, line_count: int, has_body: bo
 func _draw() -> void:
 	super()
 	# Subtle pencil rule between stars and the villager's message.
-	var rule_y := STAR_TOP + STAR_ROW * 3 + 6.0
+	var rule_y := _villager_top - 12.0
 	draw_polyline([Vector2(PAD_X, rule_y), Vector2(WIDTH * 0.5, rule_y - 0.6), Vector2(WIDTH - PAD_X, rule_y + 0.4)],
 			Color(Paper.PENCIL, 0.3), 1.1, true)
 	if _texture != null:
-		var face_rect := Rect2(Vector2(PAD_X, VILLAGER_TOP), FACE_SIZE)
+		var face_rect := Rect2(Vector2(PAD_X, _villager_top), FACE_SIZE)
 		draw_texture_rect(_texture, face_rect, false)
 		var y := face_rect.end.y
 		draw_polyline([Vector2(PAD_X - 2, y + 0.5), Vector2(PAD_X + FACE_SIZE.x * 0.45, y - 0.4),
@@ -418,3 +440,15 @@ func _draw_stars() -> void:
 		if row[1] != "":
 			var color := Paper.SOFT if row[2] else Paper.CORAL
 			_stars.draw_string(bold, Vector2(0, baseline), row[1], HORIZONTAL_ALIGNMENT_RIGHT, _stars.size.x, COUNT_FONT, color)
+	if has_kept_row():
+		var kept := kept_stars()
+		var top := rows.size() * STAR_ROW + 4.0
+		var label := "지금까지 모은 별"
+		var baseline := top + (KEPT_ROW + title.get_ascent(KEPT_FONT) - title.get_descent(KEPT_FONT)) / 2.0
+		_stars.draw_string(title, Vector2(0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, KEPT_FONT, Paper.SOFT)
+		var x := title.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, KEPT_FONT).x + 12.0
+		var icon_y := top + (KEPT_ROW - KEPT_ICON) / 2.0
+		for won: bool in kept:
+			_stars.draw_texture_rect(PaperButton.drawing("star_won" if won else "star", KEPT_ICON),
+					Rect2(x, icon_y, KEPT_ICON, KEPT_ICON), false)
+			x += KEPT_ICON + 4.0
