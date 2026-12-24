@@ -3,7 +3,8 @@ extends Control
 ## The code editor on its dark blue sheet, with the marks of the running and the wrong line, the
 ## completion list, and the newest log entry on the last line. A command card can leave a part of its
 ## snippet selected (the "slot"), which the next card or the player's typing fills. A card that continues a
-## value (see _continues) goes behind the slot, or behind what a card has just filled it with.
+## value (see _continues) goes behind the slot, or behind what a card has just filled it with. Undo back to a
+## state with a waiting slot brings the slot back.
 
 ## The player (or insert()) changed the code. Not for a text the game puts in.
 signal code_changed
@@ -56,6 +57,7 @@ var text: String:
 		edit.text = value
 		edit.clear_undo_history()
 		_replayed = false
+		_waits.clear()
 		_slot = {}
 		_filled = {}
 		_flash_line = -1
@@ -91,6 +93,8 @@ var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the
 var _filled: Dictionary = {}
 var _inserting: bool = false  # insert() is changing the text, not the player
 var _replayed: bool = false  # by undo or redo, which bring an old selection back with them
+## {"code", "slot"} of every state in which a card has left a part waiting, since the text was set.
+var _waits: Array[Dictionary] = []
 var _card_version: int = -1  # of the text as the last card left it
 var _flash_line: int = -1
 var _flash_left: float
@@ -268,6 +272,8 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	edit.end_complex_operation()
 	_inserting = false
 	_card_version = edit.get_version()
+	if slot_text() != "":
+		_waits.append({"code": edit.text, "slot": _slot.duplicate()})
 	edit.grab_focus()
 	if first >= 0:
 		_flash_line = first
@@ -287,6 +293,7 @@ func leave_slot() -> void:
 
 ## The selected part that waits for a card, "" = none.
 func slot_text() -> String:
+	_settle_replay()
 	if _slot.is_empty() or edit.get_caret_count() != 1 or not edit.has_selection():
 		return ""
 	var line: int = _slot["line"]
@@ -540,12 +547,20 @@ func _on_lines_edited(from: int, to: int) -> void:
 		queue_redraw()
 
 
-## Takes away the selection that undo or redo brought back: it looks like a waiting slot and is none, and the
-## next key would write over it. The caret stays behind it. Runs before the next key, card or frame.
+## Undo and redo bring back the selection of before. Where the code and that selection are those of a waiting
+## slot again, the slot waits again. Any other selection goes, or the next key would write over it; the caret
+## stays behind it. Runs before the next key, card or frame, and before the slot is asked for.
 func _settle_replay() -> void:
-	if _replayed:
-		_replayed = false
-		edit.deselect()
+	if not _replayed:
+		return
+	_replayed = false
+	for state in _waits:
+		if state["code"] == edit.text:
+			_slot = state["slot"].duplicate()
+			if slot_text() == _slot["text"]:
+				return
+	_slot = {}
+	edit.deselect()
 
 
 func _on_caret_changed() -> void:

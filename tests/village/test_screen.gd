@@ -769,15 +769,21 @@ func test_enter_before_colon(t: SceneTree) -> void:
 	t._expect(code.text.begins_with("repeat \n"), "colon: a selection -> %s" % [code.text])
 
 
-## Undo and redo give back an old selection; it must not pass for a waiting part, nor be written over.
+## Undo and redo that bring back a state in which a card left a part waiting bring the waiting back. Any other
+## selection that comes with them goes, so that nothing is written over.
 func test_undo_selection(t: SceneTree) -> void:
 	_open(8)
 	var code := _screen.code
 	var edit := code.edit
-	# [name, cards or typed text, undos, redos]
+	# [name, cards or typed text, undos, redos, the part]
 	var ways: Array = [
-		["a filled part", ["if ...:", "on_apple()"], 1, 0], ["a line card over a part", ["if ...:", "pick()"], 1, 0],
-		["a block again", ["if ...:"], 1, 1], ["not", ["if ...:", "not"], 1, 0], ["a typed number", ["repeat N:", "7"], 1, 0],
+		["a filled part", ["if ...:", "on_apple()"], 1, 0, "is_blocked()"],
+		["a line card over a part", ["if ...:", "pick()"], 1, 0, "is_blocked()"],
+		["two undos", ["if ...:", "on_apple()", "pick()"], 2, 0, "is_blocked()"],
+		["a block again", ["if ...:"], 1, 1, "is_blocked()"],
+		["all undone and one redone", ["if ...:", "on_apple()"], 2, 1, "is_blocked()"],
+		["not", ["if ...:", "not"], 1, 0, "is_blocked()"],
+		["a typed number", ["repeat N:", "7"], 1, 0, "3"],
 	]
 	for way: Array in ways:
 		for keys: bool in [false, true]:
@@ -799,8 +805,9 @@ func test_undo_selection(t: SceneTree) -> void:
 						edit.undo()
 				# No frame in between: a key may come at once.
 				var before := code.text
-				var header := "repeat 3:" if way[1][0] == "repeat N:" else "if is_blocked():"
-				var colon := header.length() - 1
+				var part: String = way[4]
+				var header := "repeat 3:" if part == "3" else "if is_blocked():"
+				var waited := code.slot_text()
 				match action:
 					"Enter": _key(t, KEY_ENTER)
 					"Tab": _key(t, KEY_TAB)
@@ -810,27 +817,57 @@ func test_undo_selection(t: SceneTree) -> void:
 				await t.process_frame
 				var expected := before
 				match action:
-					"letter": expected = before.insert(colon, "x")
-					"inline": expected = before.insert(colon, "at_goal()")
+					"letter": expected = before.replace(part, "x")
+					"inline": expected = before.replace(part, "at_goal()")
 					"line": expected = before + "pick()"
-				var got := code.text
-				if action == "Tab":
-					got = got.replace(" ", "")
-					expected = expected.replace(" ", "")
-				t._expect(before == header + "\n    " and got == expected,
+				t._expect(before == header + "\n    " and waited == part and code.text == expected,
 						"undo: %s (%s), then %s -> %s" % [way[0], "keys" if keys else "call", action, [code.text]])
-	await _start(t)
-	_card("if ...:")
-	_card("on_apple()")
+	await _cards_give(t, "", ["if ...:", "on_apple()"], "if on_apple():\n    ")
 	edit.undo()
 	await t.process_frame
-	t._expect(not edit.has_selection() and edit.get_caret_line() == 0 and edit.get_caret_column() == 15,
-			"undo: caret behind the part -> %s" % edit.get_caret_column())
+	t._expect(code.slot_text() == "is_blocked()", "undo: the part waits again")
+	_card("at_goal()")
+	t._expect(code.text == "if at_goal():\n    " and code.slot_text() == "" and edit.get_caret_line() == 1,
+			"undo: and the next card replaces it -> %s" % [code.text])
+	# A run in between does not matter.
+	await _cards_give(t, "", ["if ...:", "on_apple()"], "if on_apple():\n    ")
+	code.leave_slot()
+	_screen.set_running(true, false)
+	_screen.set_running(false, false)
+	edit.undo()
+	t._expect(code.slot_text() == "is_blocked()", "undo: after a run")
 	# What the player selects afterwards stays theirs.
 	edit.select(0, 0, 0, 2)
 	await t.process_frame
 	_key(t, KEY_SHIFT)
-	t._expect(edit.has_selection(), "undo: a later selection stays")
+	t._expect(edit.has_selection() and code.slot_text() == "", "undo: a later selection stays")
+	# The player's own selection comes back with no card behind it: gone.
+	await _start(t, "move()")
+	edit.select(0, 0, 0, 4)
+	await _type(t, "a")
+	edit.undo()
+	await t.process_frame
+	t._expect(code.text == "move()" and not edit.has_selection() and code.slot_text() == "", "undo: no other selection")
+	# The same words, but the code around them is another.
+	await _start(t)
+	_card("if ...:")
+	_card("pick()")
+	edit.select(0, 3, 0, 15)
+	await _type(t, "b")
+	edit.undo()
+	t._expect(code.slot_text() == "" and not edit.has_selection() and code.text == "if is_blocked():\n    pick()",
+			"undo: not in another code -> %s" % code.text)
+	# Another level in between: what cards left before is forgotten.
+	await _start(t)
+	_card("if ...:")
+	_card("on_apple()")
+	code.text = "if is_blocked():\n    "
+	edit.undo()
+	t._expect(code.text == "if is_blocked():\n    " and code.slot_text() == "", "undo: nothing to undo in a new text")
+	edit.select(0, 3, 0, 15)
+	await _type(t, "a")
+	edit.undo()
+	t._expect(code.slot_text() == "" and not edit.has_selection(), "undo: the cards of before are forgotten")
 
 
 ## else and elif go to the if they belong to.
