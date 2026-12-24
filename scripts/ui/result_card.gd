@@ -311,7 +311,6 @@ func _input(event: InputEvent) -> void:
 			var pos: Vector2 = screen.make_input_local(event).position
 			if pos.x < LevelScreen.FOLD_LINE:
 				dismiss()
-				screen.code.edit.grab_focus()
 			elif pos.y >= screen.stage.area.position.y and pos.y < screen.values.position.y:
 				close()
 				get_viewport().set_input_as_handled()

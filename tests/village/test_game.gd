@@ -1420,14 +1420,74 @@ func test_intro_and_first_steps(t: SceneTree) -> void:
 	_main.screen.code.text = Levels.ALL[STEP_1]["starter"]
 	_main._on_code_changed()
 	t._expect(cards.note == "눌러서 한 줄 더 넣어요." and not _main.screen._run.pulsing, "first_step: starter text has no pulse")
-	cards.picked.emit("move()", false, "")
+	_click(t, cards._cards[0].get_global_rect().get_center())
 	await _frames(t, 1)
 	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing, "first_step: changed text starts pulse")
 
-	# Running stops intro and pulse, updates note to post-run text.
-	await _main.start_run(false, true)
+	# Running 2 moves ends short -> post-run note without pulse.
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
 	t._expect(not req.in_intro() and not _main.screen._run.pulsing, "first_step: run ends intro and pulse")
 	t._expect(cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: post-run note -> %s" % cards.note)
+
+	# I4: adding 2 more moves (4 moves = exact solution) switches back to "이제 [실행]을 눌러요." + pulse!
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	await _frames(t, 1)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
+			"i4: editing after short run prompts Run again -> %s" % cards.note)
+
+	# I4: adding a 5th move and hitting the wall clears the note (error diagnostic guides instead).
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(cards.note == "" and not _main.screen._run.pulsing, "i4: wall error clears note -> %s" % cards.note)
+
+	# I4: undoing the 5th move back to 4 moves prompts Run with pulse again.
+	edit.undo()
+	await _frames(t, 1)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
+			"i4: undo after error prompts Run again -> %s" % cards.note)
+
+	# I4: stepping hides note/pulse, and stopping with [처음으로] leaves note empty.
+	_click(t, _main.screen._step.get_global_rect().get_center())
+	await _frames(t, 2)
+	t._expect(_main._running and cards.note == "" and not _main.screen._run.pulsing,
+			"i4: note empty while stepping -> %s" % cards.note)
+	_click(t, _main.screen._reset.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(not _main._running and cards.note == "" and not _main.screen._run.pulsing,
+			"i4: stopping with [처음으로] leaves note empty -> %s" % cards.note)
+
+	# I4: syntax error leaves note empty.
+	edit.select_all()
+	edit.insert_text_at_caret("move(")
+	await _frames(t, 1)
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(cards.note == "" and not _main.screen._run.pulsing, "i4: syntax error clears note -> %s" % cards.note)
+
+	# I4: running starter code short -> post-run note; editing then undoing back to starter -> first sentence again.
+	_main.open_level(STEP_1)
+	_main.screen.code.text = Levels.ALL[STEP_1]["starter"]
+	_main._on_code_changed()
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	t._expect(cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "i4: starter run short shows post-run note")
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	await _frames(t, 1)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing, "i4: edit after starter run prompts Run")
+	edit.undo()
+	await _frames(t, 1)
+	t._expect(cards.note == "눌러서 한 줄 더 넣어요." and not _main.screen._run.pulsing,
+			"i4: undo back to starter returns to first sentence -> %s" % cards.note)
+
+	# I4: reopening level 1 with saved non-starter code starts anew with Run prompt.
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	_main.open_level(1)
+	_main.open_level(STEP_1)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
+			"i4: reopening level 1 with saved non-starter code starts anew -> %s" % cards.note)
 
 	# Solving level 1 clears the note; reopening level 1 keeps it empty; level 2 has none.
 	_main.screen.code.text = Levels.ALL[STEP_1]["solution"]

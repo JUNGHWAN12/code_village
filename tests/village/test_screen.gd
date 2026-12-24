@@ -1665,40 +1665,63 @@ func test_intro(t: SceneTree) -> void:
 
 
 func test_first_step(t: SceneTree) -> void:
-	t._expect(LevelScreen.first_step(false, 0, false) == "눌러서 한 줄 더 넣어요.", "first_step: initial")
-	t._expect(LevelScreen.first_step(true, 0, false) == "이제 [실행]을 눌러요.", "first_step: changed")
-	t._expect(LevelScreen.first_step(true, 1, false) == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: after run")
-	t._expect(LevelScreen.first_step(false, 1, false) == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: after run even if reverted")
-	t._expect(LevelScreen.first_step(true, 1, true) == "", "first_step: solved")
-	t._expect(LevelScreen.first_step(false, 0, true) == "", "first_step: already solved")
+	# Table: [solved, running, starter, outcome, expected]
+	var cases: Array = [
+		[true, false, true, "", ""],
+		[true, false, false, "", ""],
+		[true, false, false, "short", ""],
+		[true, true, false, "", ""],
+		[false, true, true, "", ""],
+		[false, true, false, "", ""],
+		[false, true, false, "short", ""],
+		[false, true, false, "other", ""],
+		[false, false, true, "", "눌러서 한 줄 더 넣어요."],
+		[false, false, true, "other", "눌러서 한 줄 더 넣어요."],
+		[false, false, true, "short", "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?"],
+		[false, false, false, "", "이제 [실행]을 눌러요."],
+		[false, false, false, "short", "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?"],
+		[false, false, false, "other", ""],
+	]
+	for c: Array in cases:
+		var got := LevelScreen.first_step(c[0], c[1], c[2], c[3])
+		t._expect(got == c[4], "first_step(%s, %s, %s, %s) -> %s" % [c[0], c[1], c[2], c[3], [got]])
 
 	t._expect(CardPanel.NOTE_SIZE == 17, "first_step: note font size is 17 px")
 	t._expect(Paper.contrast(Paper.TEAL, Paper.PAPER) >= 4.5, "first_step: teal note contrast >= 4.5")
 
 	_open(1)
 	await t.process_frame
-	_screen.set_first_step(false, 0, false)
+	_screen.set_first_step(false, true, "")
 	t._expect(_screen.cards.note == "눌러서 한 줄 더 넣어요." and not _screen._run.pulsing, "first_step: level 1 initial note, no pulse")
 	var wide := Paper.font("body").get_string_size("다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", HORIZONTAL_ALIGNMENT_LEFT, -1, CardPanel.NOTE_SIZE).x
 	t._expect(wide <= CardPanel.WIDTH, "first_step: longest note fits width (%.0f <= %.0f)" % [wide, CardPanel.WIDTH])
-	_screen.set_first_step(true, 0, false)
+	_screen.set_first_step(false, false, "")
 	t._expect(_screen.cards.note == "이제 [실행]을 눌러요." and _screen._run.pulsing, "first_step: pulse turns on with run prompt")
 	var ring: Rect2 = _screen._run.pulse_rect()
 	t._expect(ring.has_area() and Rect2(Vector2.ZERO, _screen.size).encloses(ring), "first_step: pulse ring inside screen %s" % ring)
 	t._expect(not ring.intersects(_screen._step.get_global_rect()) and not ring.intersects(_screen.cards.get_global_rect()),
 			"first_step: pulse ring clears neighbours %s" % ring)
-	_screen.set_running(true, false)
-	t._expect(not _screen._run.pulsing, "first_step: pulse stops when run starts")
+	_screen.set_running(true, true)
+	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: note and pulse clear while running/stepping")
 	_screen.set_running(false, false)
-	_screen.set_first_step(true, 1, false)
+	_screen.set_first_step(false, false, "short")
 	t._expect(not _screen._run.pulsing and _screen.cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?",
-			"first_step: after run note, no pulse")
-	_screen.set_first_step(true, 1, true)
+			"first_step: after short run note, no pulse")
+	_screen.set_first_step(false, false, "other")
+	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: error or stopped clears note")
+	_screen.set_first_step(true, false, "")
 	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: cleared on solve")
 
 	_open(2)
-	_screen.set_first_step(false, 0, false)
+	_screen.set_first_step(false, true, "")
 	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: none on level 2")
+
+	# LevelScreen.sheet_open() tracks shared sheets.
+	t._expect(not _screen.sheet_open(), "sheet_open: false with no sheet")
+	_screen.book.open_book(5)
+	t._expect(_screen.sheet_open(), "sheet_open: true with book")
+	_screen.book.close()
+	t._expect(not _screen.sheet_open(), "sheet_open: false after close")
 
 
 ## Whatever a villager says has room above the village.

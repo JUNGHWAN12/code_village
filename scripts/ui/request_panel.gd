@@ -24,6 +24,7 @@ var _who: String = ""
 var _mood: String = "idle"
 var _message: bool = false  # something else than the request is on show
 var _intro: bool = false
+var _intro_paused: bool = false
 var _intro_lines: Array[String] = []
 var _intro_step: int = 0
 var _intro_left: float = 0.0
@@ -99,9 +100,18 @@ func play_intro(index: int) -> void:
 	_message = false
 	_example.hide()
 	_tag.text = ""
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if _intro_paused else Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if _intro_paused else Control.CURSOR_POINTING_HAND
 	_show_intro_line()
+
+
+## Pauses or resumes the intro while a shared sheet is open over the screen.
+func set_intro_paused(paused: bool) -> void:
+	_intro_paused = paused
+	set_process(_intro and not _intro_paused)
+	if _intro:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE if _intro_paused else Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_ARROW if _intro_paused else Control.CURSOR_POINTING_HAND
 
 
 ## Jumps past any remaining intro lines straight to the request and emits intro_finished.
@@ -148,7 +158,7 @@ func _show_intro_line() -> void:
 	_intro_left = reading_time(line)
 	_write(line)
 	show_mood("talk")
-	set_process(true)
+	set_process(not _intro_paused)
 
 
 func _advance_intro() -> void:
@@ -174,7 +184,7 @@ func _stop_intro() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _intro:
+	if not _intro or _intro_paused:
 		set_process(false)
 		return
 	_intro_left -= delta
@@ -188,24 +198,19 @@ func _notification(what: int) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if _intro and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if _intro and not _intro_paused and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_advance_intro()
 		accept_event()
 
 
 func _input(event: InputEvent) -> void:
-	if not _intro or not is_visible_in_tree():
+	if not _intro or _intro_paused or not is_visible_in_tree():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused is TextEdit or focused is LineEdit:
 			return
-		var node: Node = focused
-		while node != null:
-			if node is PaperSheet and node.visible:
-				return
-			node = node.get_parent()
 		_advance_intro()
 		get_viewport().set_input_as_handled()
 

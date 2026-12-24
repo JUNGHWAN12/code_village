@@ -55,6 +55,8 @@ func run(t: SceneTree) -> void:
 	await test_held_run_key(t)
 	await test_one_message(t)
 	await test_empty_block(t)
+	await test_intro_pauses_behind_sheets(t)
+	await test_intro_held_space(t)
 	await _close()
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "sheets: the test folder is gone")
@@ -650,3 +652,135 @@ func test_empty_block(t: SceneTree) -> void:
 	_screen.code.text = "repeat 2:\n    if on_apple():\n        "
 	_click(t, _screen._fast)
 	t._expect(_screen.code.log_text().ends_with(put_in), "sheets: also in a block in a block")
+
+
+# --- Intro with sheets and held Space (I1, I2, I3) ------------------------------
+
+
+func _start_intro(t: SceneTree, folder: String, index: int) -> void:
+	await _close()
+	_main = load("res://scenes/main.tscn").instantiate()
+	_main.progress = Progress.new(ROOT.path_join(folder))
+	t.root.add_child(_main)
+	_screen = _main.screen
+	_edit = _screen.code.edit
+	_main._sfx.muted = true
+	_screen.speed = 10.0
+	_main.open_level(index)
+	await t.process_frame
+
+
+func test_intro_pauses_behind_sheets(t: SceneTree) -> void:
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 8.0
+
+	# I1: [지도] on fresh level 3 pauses intro; closing via Esc resumes and then shows turn_right() card.
+	await _start_intro(t, "i1_list", STEP_3)
+	var lines3: Array = Dialogue.for_level(STEP_3)["intro"]
+	t._expect(_screen.request.in_intro() and _screen.request.shown_text() == lines3[0], "i1: level 3 starts at intro line 1")
+	_click(t, _screen._list)
+	t._expect(_open_sheets() == ["list"], "i1: list open over level 3 intro")
+	await t.create_timer(6.0).timeout
+	_press(t, KEY_ESCAPE)
+	t._expect(_open_sheets().is_empty() and _screen.request.in_intro() and _screen.request.shown_text() == lines3[0],
+			"i1: after closing list, intro is still paused on line 1 -> %s" % _screen.request.shown_text())
+	await t.create_timer(RequestPanel.reading_time(lines3[0]) + RequestPanel.reading_time(lines3[1]) + 0.5).timeout
+	t._expect(not _screen.request.in_intro() and _open_sheets() == ["card"] and _screen.book.label() == "turn_right()",
+			"i1: resumed intro finishes and opens turn_right() card -> %s" % [_open_sheets()])
+
+	# I1: [명령 책] on fresh level 6 pauses intro; closing resumes and then opens if ...: card.
+	await _start_intro(t, "i1_book", STEP_6)
+	var lines6: Array = Dialogue.for_level(STEP_6)["intro"]
+	_click(t, _screen.cards._book)
+	t._expect(_open_sheets() == ["book"], "i1: book open over level 6 intro")
+	await t.create_timer(6.0).timeout
+	_press(t, KEY_ESCAPE)
+	t._expect(_open_sheets().is_empty() and _screen.request.in_intro() and _screen.request.shown_text() == lines6[0],
+			"i1: after closing book, level 6 intro resumes from line 1")
+	await t.create_timer(RequestPanel.reading_time(lines6[0]) + RequestPanel.reading_time(lines6[1]) + 0.5).timeout
+	t._expect(not _screen.request.in_intro() and _open_sheets() == ["card"] and _screen.book.label() == "if ...:",
+			"i1: resumed level 6 intro opens if ...: card -> %s" % [_open_sheets()])
+
+	# I1: choosing another level in [지도] during intro never flashes the old level's card in the gap.
+	await _start_intro(t, "i1_switch", STEP_6)
+	var opened_cards: Array[int] = []
+	_screen.book.opened.connect(func() -> void:
+		if _screen.book.showing() == "card":
+			opened_cards.append(_screen.book._index))
+	_click(t, _screen._list)
+	await t.create_timer(6.0).timeout
+	_click(t, _row(STEP_24))
+	t._expect(_main._level_index == STEP_24 and _screen.request.in_intro() and opened_cards.is_empty(),
+			"i1: switching level from list shows no old card in the gap -> %s" % [opened_cards])
+	_screen.request.skip_intro()
+	t._expect(opened_cards == [STEP_24] and _open_sheets() == ["card"] and _screen.book.label() == "d[키]",
+			"i1: only the destination card opens -> %s" % [opened_cards])
+
+	# I2: folded kind sheet on fresh level 24 pauses intro for both timer and Space.
+	await _start_intro(t, "i2_kind", STEP_24)
+	var lines24: Array = Dialogue.for_level(STEP_24)["intro"]
+	_click(t, _screen.cards._fold)
+	_click(t, _screen.cards._cards[0])
+	t._expect(_open_sheets() == ["kind"], "i2: kind sheet open on fresh 24")
+	await t.create_timer(6.0).timeout
+	t._expect(_open_sheets() == ["kind"] and _screen.request.in_intro() and _screen.request.shown_text() == lines24[0],
+			"i2: timer does not advance intro or open card over kind sheet -> %s" % [_open_sheets()])
+	_edit.release_focus()
+	_press(t, KEY_SPACE)
+	_press(t, KEY_SPACE)
+	t._expect(_open_sheets() == ["kind"] and _screen.request.in_intro() and _screen.request.shown_text() == lines24[0],
+			"i2: Space does not advance intro behind kind sheet -> %s" % [_open_sheets()])
+	_press(t, KEY_ESCAPE)
+	t._expect(_open_sheets().is_empty() and _screen.request.in_intro(), "i2: closing kind sheet resumes intro")
+	await t.create_timer(RequestPanel.reading_time(lines24[0]) + RequestPanel.reading_time(lines24[1]) + 0.5).timeout
+	t._expect(not _screen.request.in_intro() and _open_sheets() == ["card"] and _screen.book.label() == "d[키]",
+			"i2: after kind closes, intro finishes and opens d[키] card -> %s" % [_open_sheets()])
+
+	# I1/I2: all-values sheet pauses intro while open and resumes when closed.
+	await _start_intro(t, "i2_values", STEP_3)
+	var many: Array = []
+	for name in NAMES.split(" "):
+		many.append({"name": name, "value": many.size() + 1})
+	_screen.values.show_values({"scope": "", "values": many})
+	_click(t, _screen.values._rest)
+	t._expect(_open_sheets() == ["values"], "i2: all-values sheet open over level 3 intro")
+	await t.create_timer(6.0).timeout
+	_edit.release_focus()
+	_press(t, KEY_SPACE)
+	t._expect(_open_sheets() == ["values"] and _screen.request.in_intro() and _screen.request.shown_text() == lines3[0],
+			"i2: all-values sheet pauses intro for timer and Space")
+	_press(t, KEY_ESCAPE)
+	await t.create_timer(RequestPanel.reading_time(lines3[0]) + RequestPanel.reading_time(lines3[1]) + 0.5).timeout
+	t._expect(not _screen.request.in_intro() and _open_sheets() == ["card"] and _screen.book.label() == "turn_right()",
+			"i2: closing all-values resumes intro and opens turn_right() card")
+
+	Engine.time_scale = old_scale
+
+
+func test_intro_held_space(t: SceneTree) -> void:
+	# I3: reported route on fresh level 3 — focus off editor, Space to line 2, hold Space to finish intro.
+	await _start_intro(t, "i3_space", STEP_3)
+	_click(t, _screen.cards._fold)
+	t._expect(not _edit.has_focus() and _screen.request.in_intro(), "i3: focus off editor during intro")
+	_press(t, KEY_SPACE)
+	t._expect(_screen.request.in_intro() and _screen.code.text == "", "i3: first Space moves to line 2")
+	_key(t, KEY_SPACE, true, false)
+	t._expect(not _screen.request.in_intro() and _open_sheets() == ["card"] and _edit.has_focus(),
+			"i3: second Space finishes intro, opens card, focuses editor")
+	for i in 4:
+		_key(t, KEY_SPACE, true, true)
+	_key(t, KEY_SPACE, false, false)
+	t._expect(_screen.code.text == "", "i3: held Space repeats insert no blanks -> %s" % [_screen.code.text])
+	# Type move() and press F7: runs cleanly without indentation error.
+	for ch in "move()":
+		var ev := InputEventKey.new()
+		ev.unicode = ch.unicode_at(0)
+		ev.pressed = true
+		t.root.push_input(ev, true)
+	_press(t, KEY_F7)
+	await _until_done(t)
+	t._expect(not _screen.code.log_text().contains("들여쓰"), "i3: no indentation error -> %s" % _screen.code.log_text())
+	# A fresh Space press afterwards inserts a blank normally.
+	var before: String = _screen.code.text
+	_press(t, KEY_SPACE)
+	t._expect(_screen.code.text.length() == before.length() + 1, "i3: fresh Space after release types a blank -> %s" % [_screen.code.text])

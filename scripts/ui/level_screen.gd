@@ -58,6 +58,7 @@ var _lines: int = 0
 var _count: int = 0
 var _running: bool = false
 var _sheets: Array[PaperSheet] = []  # of these only one is open
+var _first_step_args: Array = []
 var _clicked_at := Vector2.INF  # the mouse went down here
 
 var _list := PaperButton.new("지도", "map", 21)
@@ -146,6 +147,10 @@ func share(sheet: PaperSheet) -> void:
 	sheet.closed.connect(_on_sheet_closed.bind(sheet))
 
 
+func sheet_open() -> bool:
+	return _sheets.any(func(sheet: PaperSheet) -> bool: return sheet.visible)
+
+
 ## Without choosing anything on them.
 func close_sheets(except: PaperSheet = null) -> void:
 	for sheet in _sheets:
@@ -155,6 +160,7 @@ func close_sheets(except: PaperSheet = null) -> void:
 
 func _on_sheet_opened(sheet: PaperSheet) -> void:
 	close_sheets(sheet)
+	request.set_intro_paused(true)
 	sheet_opened.emit()
 
 
@@ -165,8 +171,10 @@ func _on_sheet_closed(sheet: PaperSheet) -> void:
 	elif sheet.beside != null:
 		place = place.merge(sheet.beside.get_global_rect())
 	sheet_closed.emit(place)
-	if code.is_visible_in_tree() and not _sheets.any(func(other: PaperSheet) -> bool: return other.visible):
-		code.edit.grab_focus()
+	if not sheet_open():
+		request.set_intro_paused(false)
+		if code.is_visible_in_tree():
+			code.edit.grab_focus()
 
 
 ## After a click on a button or on the speed the pupil can type on. A key leaves the focus on the button.
@@ -202,6 +210,7 @@ func show_level(index: int, goals: Array[Dictionary], mask: int) -> void:
 	code.clear_marks()
 	code.clear_log()
 	cards.show_cards(index)
+	_first_step_args.clear()
 	_run.pulsing = false
 	request.show_request(index)
 	values.clear_log()
@@ -229,22 +238,35 @@ func set_running(running: bool, stepping: bool) -> void:
 	code.editable = not running
 	cards.disabled = running
 	stage.villager_pressable = not running
-	_run.pulsing = not running and cards.note == FIRST_STEP_RUN
+	_refresh_first_step()
 
 
 ## First-step guidance for level 1, shown under the move() card.
-static func first_step(changed: bool, runs: int, solved: bool) -> String:
-	if solved:
+## `outcome` of the last run of the current text: "" (not run since last change),
+## "short" (finished without error, short of the goal), or "other" (error or stopped).
+static func first_step(solved: bool, running: bool, starter: bool, outcome: String) -> String:
+	if solved or running:
 		return ""
-	if runs > 0:
-		return "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?"
-	if changed:
+	if starter and outcome != "short":
+		return "눌러서 한 줄 더 넣어요."
+	if outcome == "":
 		return FIRST_STEP_RUN
-	return "눌러서 한 줄 더 넣어요."
+	if outcome == "short":
+		return "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?"
+	return ""
 
 
-func set_first_step(changed: bool, runs: int, solved: bool) -> void:
-	cards.note = first_step(changed, runs, solved) if _level == 0 else ""
+func set_first_step(solved: bool, starter: bool, outcome: String) -> void:
+	_first_step_args = [solved, starter, outcome]
+	_refresh_first_step()
+
+
+func _refresh_first_step() -> void:
+	if _level != 0 or _first_step_args.is_empty():
+		cards.note = ""
+		_run.pulsing = false
+		return
+	cards.note = first_step(_first_step_args[0], _running, _first_step_args[1], _first_step_args[2])
 	_run.pulsing = not _running and cards.note == FIRST_STEP_RUN
 
 

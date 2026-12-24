@@ -136,14 +136,15 @@ func _notification(what: int) -> void:
 # --- Command help ---------------------------------------------------------
 
 var _started_on_level: bool = false
-var _level_runs: int = 0
+var _run_outcome: String = ""  # "", "short" (finished short of goal), or "other" (error/stopped)
+var _run_code: String = ""
 var _last_error: Array = []
 var _example: String = ""
 
 
 ## Called when the level's introduction ends. Running even a short program skips the card this time.
 func _show_new_card() -> void:
-	if not _started_on_level and not _running and not _list.visible and not screen.book.visible and not screen.result.visible \
+	if not _started_on_level and not _running and not screen.sheet_open() \
 			and progress.stars(_level_index) == 0 and not progress.seen_card(_level_index):
 		screen.book.open_card(_level_index)
 
@@ -179,7 +180,8 @@ func _load_level(index: int, show_card: bool = true) -> void:
 	_run_id += 1
 	screen.close_sheets()
 	_started_on_level = false
-	_level_runs = 0
+	_run_outcome = ""
+	_run_code = ""
 	_last_error.clear()
 	_save_code()
 	_replay_pending = false
@@ -232,6 +234,7 @@ func _clear_run() -> void:
 
 func _on_code_changed() -> void:
 	_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
+	_run_outcome = ""
 	_count_lines()
 	_update_first_step()
 
@@ -239,8 +242,9 @@ func _on_code_changed() -> void:
 func _update_first_step() -> void:
 	if _level_index < 0:
 		return
-	var changed := screen.code.text != String(Levels.ALL[_level_index]["starter"])
-	screen.set_first_step(changed, _level_runs, progress.stars(_level_index) > 0)
+	var starter := screen.code.text == String(Levels.ALL[_level_index]["starter"])
+	var outcome := _run_outcome if screen.code.text == _run_code else ""
+	screen.set_first_step(progress.stars(_level_index) > 0, starter, outcome)
 
 
 ## After every change of the text.
@@ -329,8 +333,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_last_error.clear()
 		_run_test_command(_typed_command())
 		return
-	_level_runs += 1
-	_update_first_step()
+	_run_code = screen.code.text
+	_run_outcome = "other"
 	screen.code.clear_marks()
 	screen.code.leave_slot()
 	_count_lines()
@@ -344,6 +348,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 	var parsed := _interp.parse(screen.code.text, PackedStringArray(level.get("banned", [])),
 			PackedStringArray(level.get("required", [])))
 	if not parsed["ok"]:
+		_update_first_step()
 		_show_error(parsed)
 		screen.stage.robot(0).shrug(0.6)
 		return
@@ -393,6 +398,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 		return
 	screen.set_running(false, false)
 	if _stop_requested:
+		_run_outcome = "other"
 		_replay_pending = false
 		screen.values.clear()
 		_reset_board()
@@ -407,6 +413,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 		await _pause(REPLAY_PAUSE)
 		if _replay_pending and not _running and not _leaving:
 			await start_run(false)
+	_update_first_step()
 
 
 ## After a fast run: everything where the world says it is.
@@ -488,6 +495,8 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			"all_done": first_clear and _all_cleared(),
 		}
 	else:
+		if not _stop_requested:
+			_run_outcome = "short"
 		var f := _world.failure()
 		_log(_failure_text(_world, f), "warn")
 		_villager_fails(f["kind"], {"left": f.get("left", 0)})
