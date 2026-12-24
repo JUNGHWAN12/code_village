@@ -81,7 +81,7 @@ func _ready() -> void:
 	screen.set_muted(_sfx.muted)
 	_open_review_student()
 	var first := progress.last_level() if progress.last_level() in REVIEW_LEVELS else REVIEW_LEVELS[0]
-	_load_level(first, not (_dev_args.has("level") or _dev_args.has("sheet")))
+	_load_level(first, _dev_args.is_empty())
 	if not _dev_args.is_empty():
 		_dev = DevTools.new(self, _dev_args)
 		_dev.run()
@@ -106,6 +106,7 @@ func _connect_screen() -> void:
 	screen.sheet_opened.connect(_presses.on_opened)
 	screen.sheet_closed.connect(_presses.on_closed)
 	screen.cards.folded_changed.connect(_presses.on_opened)
+	screen.request.intro_finished.connect(_show_new_card)
 	_list.level_chosen.connect(open_level)
 
 
@@ -135,13 +136,15 @@ func _notification(what: int) -> void:
 # --- Command help ---------------------------------------------------------
 
 var _started_on_level: bool = false
+var _level_runs: int = 0
 var _last_error: Array = []
 var _example: String = ""
 
 
 ## Called when the level's introduction ends. Running even a short program skips the card this time.
 func _show_new_card() -> void:
-	if not _started_on_level and progress.stars(_level_index) == 0 and not progress.seen_card(_level_index):
+	if not _started_on_level and not _running and not _list.visible and not screen.book.visible and not screen.result.visible \
+			and progress.stars(_level_index) == 0 and not progress.seen_card(_level_index):
 		screen.book.open_card(_level_index)
 
 
@@ -176,6 +179,7 @@ func _load_level(index: int, show_card: bool = true) -> void:
 	_run_id += 1
 	screen.close_sheets()
 	_started_on_level = false
+	_level_runs = 0
 	_last_error.clear()
 	_save_code()
 	_replay_pending = false
@@ -189,8 +193,9 @@ func _load_level(index: int, show_card: bool = true) -> void:
 	_fill_editor()
 	_log("코드를 적고 [실행]을 눌러요. 막히면 [힌트]!")
 	progress.set_last_level(index)
+	screen.code.edit.grab_focus()
 	if show_card:
-		_show_new_card()
+		screen.request.play_intro(index)
 
 
 ## Loads one of the current level's maps (0 = main, 1+ = hidden variant).
@@ -208,6 +213,7 @@ func _fill_editor() -> void:
 	screen.code.text = progress.start_edit(_level_index)
 	_save_at = 0
 	_count_lines()
+	_update_first_step()
 
 
 ## Puts the robots and things back.
@@ -227,6 +233,14 @@ func _clear_run() -> void:
 func _on_code_changed() -> void:
 	_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
 	_count_lines()
+	_update_first_step()
+
+
+func _update_first_step() -> void:
+	if _level_index < 0:
+		return
+	var changed := screen.code.text != String(Levels.ALL[_level_index]["starter"])
+	screen.set_first_step(changed, _level_runs, progress.stars(_level_index) > 0)
 
 
 ## After every change of the text.
@@ -315,6 +329,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_last_error.clear()
 		_run_test_command(_typed_command())
 		return
+	_level_runs += 1
+	_update_first_step()
 	screen.code.clear_marks()
 	screen.code.leave_slot()
 	_count_lines()
@@ -443,6 +459,7 @@ func _evaluate_finish(program: Array) -> Dictionary:
 			_log("성공! 코드 %d줄 (목표 %d줄)" % [lines, par], "ok")
 		_sfx.play("success")
 		var first_clear := progress.add_stars(_level_index, mask)
+		_update_first_step()
 		screen.stage.goal_note = false
 		screen.set_stars(goals, progress.star_mask(_level_index))
 		var words := String(Dialogue.for_level(_level_index).get("success", ""))

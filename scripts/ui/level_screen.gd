@@ -35,6 +35,7 @@ const VILLAGE := Rect2(672, 206, 905, 560)
 const HINT_PAPER := Color("#FBE59A")
 const SLOWEST := 0.5
 const FASTEST := 10.0
+const FIRST_STEP_RUN := "이제 [실행]을 눌러요."
 
 var code := CodePanel.new()
 var cards := CardPanel.new()
@@ -201,6 +202,7 @@ func show_level(index: int, goals: Array[Dictionary], mask: int) -> void:
 	code.clear_marks()
 	code.clear_log()
 	cards.show_cards(index)
+	_run.pulsing = false
 	request.show_request(index)
 	values.clear_log()
 	values.clear()
@@ -227,6 +229,23 @@ func set_running(running: bool, stepping: bool) -> void:
 	code.editable = not running
 	cards.disabled = running
 	stage.villager_pressable = not running
+	_run.pulsing = not running and cards.note == FIRST_STEP_RUN
+
+
+## First-step guidance for level 1, shown under the move() card.
+static func first_step(changed: bool, runs: int, solved: bool) -> String:
+	if solved:
+		return ""
+	if runs > 0:
+		return "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?"
+	if changed:
+		return FIRST_STEP_RUN
+	return "눌러서 한 줄 더 넣어요."
+
+
+func set_first_step(changed: bool, runs: int, solved: bool) -> void:
+	cards.note = first_step(changed, runs, solved) if _level == 0 else ""
+	_run.pulsing = not _running and cards.note == FIRST_STEP_RUN
 
 
 ## `count`: commands or executed steps, whichever the third star counts. `map` counts from 0. `picked` are

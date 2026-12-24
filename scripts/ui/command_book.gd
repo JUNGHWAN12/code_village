@@ -13,6 +13,7 @@ var _stage: Stage
 var _code: CodePanel
 var _index: int
 var _card: bool
+var _banned_scroll: int = 0
 var _close := PaperButton.new("닫기")
 var _scroll := ScrollContainer.new()
 var _page := CommandPage.new()
@@ -66,11 +67,20 @@ func open_banned(index: int) -> void:
 	if showing() != "book" or _index != index:
 		open_book(index)
 	_close.grab_focus()
-	_scroll_to_banned.call_deferred()
+	_banned_scroll += 1
+	_scroll_to_banned.call_deferred(_banned_scroll)
 
 
-func _scroll_to_banned() -> void:
-	if showing() == "book" and _banned.visible:
+func _scroll_to_banned(token: int) -> void:
+	if token != _banned_scroll or showing() != "book" or not _banned.visible or not _list.is_ancestor_of(_banned):
+		return
+	_list.ensure_control_visible(_banned)
+	for i in 2:
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+		if token != _banned_scroll or showing() != "book" or not _banned.visible or not _list.is_ancestor_of(_banned):
+			return
 		_list.ensure_control_visible(_banned)
 
 
@@ -118,16 +128,18 @@ func _select(entry: Dictionary) -> void:
 		for key: String in _buttons:
 			_buttons[key].add_theme_font_override("font", Paper.font("code_bold" if key == entry.label else "code"))
 		_buttons[entry.label].grab_focus()
-		_scroll_to_selection.call_deferred()
+		_banned_scroll += 1
+		_scroll_to_selection.call_deferred(_banned_scroll)
 
 
-func _scroll_to_selection() -> void:
-	if showing() == "book":
+func _scroll_to_selection(token: int) -> void:
+	if token == _banned_scroll and showing() == "book" and _buttons.has(label()) and _list.is_ancestor_of(_buttons[label()]):
 		_list.ensure_control_visible(_buttons[label()])
 
 
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
+		_banned_scroll += 1
 		_page.stop()
 		if not visible:
 			_focus_code()

@@ -6,6 +6,7 @@ extends Control
 signal mood_changed(kind: String)
 signal book_pressed
 signal example_pressed
+signal intro_finished
 
 const FACE := Rect2(0, 0, 116, 122)
 const TEXT_LEFT := 126.0
@@ -22,6 +23,10 @@ var _level: int
 var _who: String = ""
 var _mood: String = "idle"
 var _message: bool = false  # something else than the request is on show
+var _intro: bool = false
+var _intro_lines: Array[String] = []
+var _intro_step: int = 0
+var _intro_left: float = 0.0
 var _texture: Texture2D
 var _name := Label.new()
 var _tag := Label.new()
@@ -33,8 +38,10 @@ var _banned := Button.new()
 
 func _init() -> void:
 	theme = Paper.theme()
+	focus_mode = Control.FOCUS_NONE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	set_process(false)
 	size = Vector2(TEXT_LEFT + TEXT_WIDTH, 150)
 	_name.add_theme_font_override("font", Paper.font("title"))
 	_name.add_theme_color_override("font_color", Paper.SOFT)
@@ -65,6 +72,7 @@ func _init() -> void:
 
 ## The request of a level, from the villager who asks.
 func show_request(index: int) -> void:
+	_stop_intro()
 	_level = index
 	_who = Dialogue.for_level(index).get("who", "")
 	_name.text = Dialogue.speaker(index).get("name", "")
@@ -72,8 +80,53 @@ func show_request(index: int) -> void:
 	back_to_request()
 
 
+## Plays every intro line of the level in order, then shows the request and emits intro_finished.
+func play_intro(index: int) -> void:
+	_stop_intro()
+	_level = index
+	_who = Dialogue.for_level(index).get("who", "")
+	_name.text = Dialogue.speaker(index).get("name", "")
+	_banned.text = banned_line(index)
+	_intro_lines = []
+	for line in Dialogue.for_level(index).get("intro", []):
+		_intro_lines.append(String(line))
+	if _intro_lines.is_empty():
+		back_to_request()
+		intro_finished.emit()
+		return
+	_intro = true
+	_intro_step = 0
+	_message = false
+	_example.hide()
+	_tag.text = ""
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_show_intro_line()
+
+
+## Jumps past any remaining intro lines straight to the request and emits intro_finished.
+func skip_intro() -> void:
+	if not _intro:
+		return
+	_stop_intro()
+	back_to_request()
+	intro_finished.emit()
+
+
+func in_intro() -> bool:
+	return _intro
+
+
+static func reading_time(text: String) -> float:
+	var letters := 0
+	for part in Paper._parts(text):
+		letters += String(part["text"]).length()
+	return clampf(letters * 0.09, 1.8, 4.5)
+
+
 ## Something else than the request, with a tag ("힌트 1/3") above it. `mood` is one of VillagerView.MOODS.
 func say(label: String, text: String, mood: String, example: bool = false) -> void:
+	_stop_intro()
 	_message = true
 	_example.visible = example
 	_tag.text = label
@@ -82,11 +135,79 @@ func say(label: String, text: String, mood: String, example: bool = false) -> vo
 
 
 func back_to_request() -> void:
+	_stop_intro()
 	_message = false
 	_example.hide()
 	_tag.text = ""
 	_write(Levels.ALL[_level]["goal"])
 	show_mood("idle")
+
+
+func _show_intro_line() -> void:
+	var line := _intro_lines[_intro_step]
+	_intro_left = reading_time(line)
+	_write(line)
+	show_mood("talk")
+	set_process(true)
+
+
+func _advance_intro() -> void:
+	if not _intro:
+		return
+	_intro_step += 1
+	if _intro_step < _intro_lines.size():
+		_show_intro_line()
+	else:
+		_stop_intro()
+		back_to_request()
+		intro_finished.emit()
+
+
+func _stop_intro() -> void:
+	_intro = false
+	_intro_lines.clear()
+	_intro_step = 0
+	_intro_left = 0.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	if not _intro:
+		set_process(false)
+		return
+	_intro_left -= delta
+	if _intro_left <= 0.0:
+		_advance_intro()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		_stop_intro()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _intro and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_advance_intro()
+		accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if not _intro or not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE \
+			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused is TextEdit or focused is LineEdit:
+			return
+		var node: Node = focused
+		while node != null:
+			if node is PaperSheet and node.visible:
+				return
+			node = node.get_parent()
+		_advance_intro()
+		get_viewport().set_input_as_handled()
 
 
 func show_mood(kind: String) -> void:
@@ -150,8 +271,8 @@ func text_bottom() -> float:
 func _write(text: String) -> void:
 	_text.text = Paper.rich(text, TEXT_WIDTH, Paper.BODY_SIZE)
 	var lines := Paper.line_count(text, TEXT_WIDTH, Paper.BODY_SIZE)
-	# A message has the room of four lines; a longer one can be scrolled.
-	var too_long := _message and lines > LINES
+	# A message or intro line has the room of four lines; a longer one can be scrolled.
+	var too_long := (_message or _intro) and lines > LINES
 	_text.scroll_active = too_long
 	_text.mouse_filter = Control.MOUSE_FILTER_PASS if too_long else Control.MOUSE_FILTER_IGNORE
 	_text.size = Vector2(TEXT_WIDTH, LINE * (LINES if too_long else lines))
@@ -172,7 +293,7 @@ func _lay_out() -> void:
 	_example.size = _back.size
 	_example.position = _back.position + Vector2(_back.size.x + 10, 0)
 	_text.position = Vector2(left, TEXT_TOP)
-	_banned.visible = _banned.text != "" and not _message
+	_banned.visible = _banned.text != "" and not _message and not _intro
 	_banned.size = Vector2(_banned.get_minimum_size().x, LINE)
 	_banned.position = Vector2(left, TEXT_TOP + _text.size.y)
 	queue_redraw()

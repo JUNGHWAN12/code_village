@@ -80,6 +80,7 @@ func _start(t: SceneTree, folder: String, index: int, code: String = "", seen: b
 	if seen:
 		_main.progress.set_seen_card(index)
 	_main.open_level(index)
+	_screen.request.skip_intro()
 	if seen:
 		_screen.book.close()
 	if code != "":
@@ -442,7 +443,12 @@ func test_double_click_on_next(t: SceneTree) -> void:
 		_click(t, _screen._fast)
 		await _until_done(t)
 		await _double_click(t, _screen.result._next)
-		t._expect(_main._level_index == pair[1] and _open_sheets() == ["card"] and _demo_plays() and not _main.progress.seen_card(pair[1]),
+		var starter := String(Levels.ALL[pair[1]]["starter"])
+		t._expect(_main._level_index == pair[1] and _screen.request.in_intro() and _screen.code.text == starter
+				and _open_sheets().is_empty() and not _main.progress.seen_card(pair[1]),
+				"sheets: a double-click on Next leaves the intro of %s intact" % Levels.title(pair[1]))
+		_screen.request.skip_intro()
+		t._expect(_open_sheets() == ["card"] and _demo_plays() and not _main.progress.seen_card(pair[1]),
 				"sheets: a double-click on Next leaves the new command of %s" % Levels.title(pair[1]))
 		_click(t, _screen.stage.area.end - Vector2(20, 20))
 		t._expect(_open_sheets().is_empty() and _main.progress.seen_card(pair[1]), "sheets: a later press closes it")
@@ -483,8 +489,10 @@ func test_double_click_on_openers(t: SceneTree) -> void:
 	await _double_click(t, _screen._list)
 	t._expect(_open_sheets() == ["list"], "sheets: a double-click opens the list")
 	await _double_click(t, _row(STEP_6))
-	t._expect(_main._level_index == STEP_6 and _open_sheets() == ["card"] and _edit.has_focus()
+	t._expect(_main._level_index == STEP_6 and _screen.request.in_intro() and _open_sheets().is_empty() and _edit.has_focus()
 			and _screen.code.text == String(Levels.ALL[STEP_6]["starter"]), "sheets: a double-click on a row only opens the level")
+	_screen.request.skip_intro()
+	t._expect(_open_sheets() == ["card"] and _edit.has_focus(), "sheets: then the new command opens once")
 	await _double_click(t, _screen.cards._book)
 	t._expect(_open_sheets() == ["book"], "sheets: a double-click opens the book")
 	_click(t, _screen.cards._book)
@@ -550,12 +558,16 @@ func test_held_enter_on_next(t: SceneTree) -> void:
 		await _until_done(t)
 		await t.create_timer(0.65).timeout
 		_key(t, key, true)
-		t._expect(_main._level_index == STEP_3 and _open_sheets() == ["card"], "sheets: %s goes to the next level" % OS.get_keycode_string(key))
 		var before: String = _screen.code.text
+		t._expect(_main._level_index == STEP_3 and _screen.request.in_intro() and _open_sheets().is_empty(),
+				"sheets: %s goes to the next level" % OS.get_keycode_string(key))
 		for i in 5:
 			_key(t, key, true, true)
-		t._expect(_screen.code.text == before and _open_sheets() == ["card"], "sheets: holding it writes nothing")
+		t._expect(_screen.code.text == before and _screen.request.in_intro() and _open_sheets().is_empty(),
+				"sheets: holding it writes nothing")
 		_key(t, key, false)
+		_screen.request.skip_intro()
+		t._expect(_open_sheets() == ["card"], "sheets: then the new command opens once")
 		_key(t, key, true)
 		_key(t, key, true, true)
 		_key(t, key, false)

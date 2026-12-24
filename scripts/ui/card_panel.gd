@@ -24,7 +24,7 @@ const BESIDE_MOST := 4  # cards
 const LINE_MOST := 3  # rows
 const BESIDE_GAP := 16.0
 const MEANING_SIZE := 17
-const NOTE_SIZE := 16
+const NOTE_SIZE := 17
 const NOTE_HEIGHT := 24.0
 const SLIP_HEIGHT := 32.0
 const SLIP_SIDE := 10.0
@@ -305,7 +305,7 @@ func _draw() -> void:
 			for i in cards.size():
 				_write(self, cards[i]["tip"], "body", MEANING_SIZE, rects[i], Paper.INK)
 			if note != "":
-				_write(self, note, "body", NOTE_SIZE, note_rect(), Paper.SOFT)
+				_write(self, note, "body", NOTE_SIZE, note_rect(), Paper.TEAL)
 		Meaning.LINE:
 			var line := Rect2(0, LINE_MOST * ROW, WIDTH, CARD)
 			if _pointed == null:

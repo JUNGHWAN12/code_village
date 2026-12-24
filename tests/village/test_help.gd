@@ -96,6 +96,31 @@ func _book(t: SceneTree) -> void:
 	await t.process_frame
 	await t.process_frame
 	t._expect(book._list.get_global_rect().encloses(book._buttons["d[키]"].get_global_rect()), "help: selected command scrolled into view")
+	# Review point (b): first open via open_banned() on levels 22 and 23 after a shorter book shows the entire wrapped label.
+	for window: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720)]:
+		t.root.size = window
+		await t.process_frame
+		for number: int in [22, 23]:
+			var fresh := LevelScreen.new()
+			t.root.add_child(fresh)
+			await t.process_frame
+			fresh.show_level(2, [], 0)
+			fresh.book.open_book(2)
+			await t.process_frame
+			await t.process_frame
+			fresh.book.close()
+			await t.process_frame
+			var idx: int = Levels.order()[number - 1]
+			fresh.show_level(idx, [], 0)
+			fresh.book.open_banned(idx)
+			for f in 5:
+				await t.process_frame
+			var list_rect := fresh.book._list.get_global_rect()
+			var banned_rect := fresh.book._banned.get_global_rect()
+			t._expect(list_rect.encloses(banned_rect),
+					"help: level %d at %s first open_banned shows full label (%s in %s)" % [number, window, banned_rect, list_rect])
+			fresh.queue_free()
+			await t.process_frame
 	book.open_book(20, "robots()")
 	t._expect(book.label() == "robots()" and not book._page.replay_button().visible and not book._page._box.has_area()
 			and not book._page._tip.text.is_empty(), "help: just the label and meaning until the example is ready")

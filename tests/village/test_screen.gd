@@ -51,7 +51,9 @@ func run(t: SceneTree) -> void:
 	test_code_colors(t)
 	await test_log(t)
 	await test_request(t)
+	await test_intro(t)
 	test_messages_fit(t)
+	await test_first_step(t)
 	await test_villager(t)
 	await test_values(t)
 	await test_value_pictures(t)
@@ -1563,6 +1565,140 @@ func test_request(t: SceneTree) -> void:
 	t._expect(request.banned_text().contains("외 ") and _problems().is_empty(), "request: many banned -> %s" % request.banned_text())
 	request.say("다시 볼까요", "다시 해 봐요.", "worry")
 	t._expect(request.banned_text() == "", "request: a message has no banned line")
+
+
+func test_intro(t: SceneTree) -> void:
+	# Reading time formula: clampf(plain_letters * 0.09, 1.8, 4.5).
+	t._expect(is_equal_approx(RequestPanel.reading_time("짧아요."), 1.8), "intro: short reading time clamps to 1.8")
+	t._expect(is_equal_approx(RequestPanel.reading_time("[code]move()[/code] " + "가".repeat(23)), 30 * 0.09),
+			"intro: reading time ignores tags -> %.2f" % RequestPanel.reading_time("[code]move()[/code] " + "가".repeat(23)))
+	t._expect(is_equal_approx(RequestPanel.reading_time("가".repeat(80)), 4.5), "intro: long reading time clamps to 4.5")
+
+	var request := _screen.request
+	var edit := _screen.code.edit
+	var finished := [0]
+	var on_done := func() -> void: finished[0] += 1
+	request.intro_finished.connect(on_done)
+
+	_open(3)
+	var lines: Array = Dialogue.for_level(_index(3))["intro"]
+	request.play_intro(_index(3))
+	await t.process_frame
+	t._expect(request.in_intro() and request.shown_text() == lines[0], "intro: plays first line -> %s" % request.shown_text())
+	t._expect(request.face == "granny_talk" and _screen.stage.villager.kind == "talk", "intro: villager talks")
+	t._expect(request.tag_text() == "" and not request._back.visible and request.banned_text() == "", "intro: no tag, no back button, no banned line")
+
+	# Space in the editor types a space and does not skip the intro.
+	_screen.code.text = "a"
+	edit.grab_focus()
+	edit.set_caret_line(0)
+	edit.set_caret_column(1)
+	_key(t, KEY_SPACE, 32)
+	await t.process_frame
+	t._expect(request.in_intro() and request.shown_text() == lines[0] and _screen.code.text == "a ",
+			"intro: Space in editor types space and keeps intro -> %s" % [_screen.code.text])
+
+	# Space without editor focus advances one line at a time.
+	edit.release_focus()
+	_key(t, KEY_SPACE, 32)
+	await t.process_frame
+	t._expect(request.in_intro() and request.shown_text() == lines[1] and finished[0] == 0,
+			"intro: Space advances to second line -> %s" % request.shown_text())
+	_key(t, KEY_SPACE, 32)
+	await t.process_frame
+	t._expect(not request.in_intro() and request.face == "granny_idle" and finished[0] == 1,
+			"intro: second Space finishes intro")
+	t._expect(request.shown_text().contains("방향을 바꾸며"), "intro: request shown after intro")
+
+	# Clicking the request panel advances one line at a time without stealing editor focus.
+	finished[0] = 0
+	edit.grab_focus()
+	request.play_intro(_index(3))
+	await t.process_frame
+	_press(t, request.global_position + Vector2(200, 50))
+	await t.process_frame
+	t._expect(request.in_intro() and request.shown_text() == lines[1] and edit.has_focus(),
+			"intro: click advances to line 2 and keeps editor focus")
+	_press(t, request.global_position + Vector2(200, 50))
+	await t.process_frame
+	t._expect(not request.in_intro() and finished[0] == 1 and edit.has_focus(),
+			"intro: second click finishes intro and keeps editor focus")
+
+	# skip_intro() jumps straight to the request and emits intro_finished.
+	finished[0] = 0
+	request.play_intro(_index(3))
+	request.skip_intro()
+	t._expect(not request.in_intro() and finished[0] == 1 and request.face == "granny_idle", "intro: skip_intro finishes immediately")
+
+	# Timer advances line 1 -> line 2 -> request -> intro_finished, and say() leaves no leftover timer.
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 8.0
+	finished[0] = 0
+	request.play_intro(_index(3))
+	await t.create_timer(RequestPanel.reading_time(lines[0]) + 0.1).timeout
+	t._expect(request.in_intro() and request.shown_text() == lines[1] and finished[0] == 0,
+			"intro: timer advances to second line -> %s" % request.shown_text())
+	await t.create_timer(RequestPanel.reading_time(lines[1]) + 0.1).timeout
+	t._expect(not request.in_intro() and finished[0] == 1 and request.face == "granny_idle",
+			"intro: timer finishes intro to request")
+
+	# say() during intro ends it without emitting intro_finished, and nothing overwrites it later.
+	finished[0] = 0
+	request.play_intro(_index(3))
+	request.say("힌트 1/3", "힌트 글이에요.", "talk")
+	await t.create_timer(RequestPanel.reading_time(lines[0]) + 0.2).timeout
+	t._expect(not request.in_intro() and finished[0] == 0 and request.tag_text() == "힌트 1/3" and request.shown_text() == "힌트 글이에요.",
+			"intro: say() stops intro cleanly without intro_finished or later overwrite")
+	Engine.time_scale = old_scale
+
+	# Every intro line of all 46 levels fits inside four lines of the request box with highlighting.
+	var over: Array = []
+	for index in Levels.ALL.size():
+		request.show_request(index)
+		request.play_intro(index)
+		for line: String in Dialogue.LEVELS[index]["intro"]:
+			if request._text.get_line_count() > RequestPanel.LINES or request._text.scroll_active:
+				over.append("%d:%s" % [Levels.number(index), line])
+			request._advance_intro()
+	t._expect(over.is_empty(), "intro: all 46 levels fit in four lines %s" % [over])
+	request.intro_finished.disconnect(on_done)
+
+
+func test_first_step(t: SceneTree) -> void:
+	t._expect(LevelScreen.first_step(false, 0, false) == "눌러서 한 줄 더 넣어요.", "first_step: initial")
+	t._expect(LevelScreen.first_step(true, 0, false) == "이제 [실행]을 눌러요.", "first_step: changed")
+	t._expect(LevelScreen.first_step(true, 1, false) == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: after run")
+	t._expect(LevelScreen.first_step(false, 1, false) == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: after run even if reverted")
+	t._expect(LevelScreen.first_step(true, 1, true) == "", "first_step: solved")
+	t._expect(LevelScreen.first_step(false, 0, true) == "", "first_step: already solved")
+
+	t._expect(CardPanel.NOTE_SIZE == 17, "first_step: note font size is 17 px")
+	t._expect(Paper.contrast(Paper.TEAL, Paper.PAPER) >= 4.5, "first_step: teal note contrast >= 4.5")
+
+	_open(1)
+	await t.process_frame
+	_screen.set_first_step(false, 0, false)
+	t._expect(_screen.cards.note == "눌러서 한 줄 더 넣어요." and not _screen._run.pulsing, "first_step: level 1 initial note, no pulse")
+	var wide := Paper.font("body").get_string_size("다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", HORIZONTAL_ALIGNMENT_LEFT, -1, CardPanel.NOTE_SIZE).x
+	t._expect(wide <= CardPanel.WIDTH, "first_step: longest note fits width (%.0f <= %.0f)" % [wide, CardPanel.WIDTH])
+	_screen.set_first_step(true, 0, false)
+	t._expect(_screen.cards.note == "이제 [실행]을 눌러요." and _screen._run.pulsing, "first_step: pulse turns on with run prompt")
+	var ring: Rect2 = _screen._run.pulse_rect()
+	t._expect(ring.has_area() and Rect2(Vector2.ZERO, _screen.size).encloses(ring), "first_step: pulse ring inside screen %s" % ring)
+	t._expect(not ring.intersects(_screen._step.get_global_rect()) and not ring.intersects(_screen.cards.get_global_rect()),
+			"first_step: pulse ring clears neighbours %s" % ring)
+	_screen.set_running(true, false)
+	t._expect(not _screen._run.pulsing, "first_step: pulse stops when run starts")
+	_screen.set_running(false, false)
+	_screen.set_first_step(true, 1, false)
+	t._expect(not _screen._run.pulsing and _screen.cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?",
+			"first_step: after run note, no pulse")
+	_screen.set_first_step(true, 1, true)
+	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: cleared on solve")
+
+	_open(2)
+	_screen.set_first_step(false, 0, false)
+	t._expect(_screen.cards.note == "" and not _screen._run.pulsing, "first_step: none on level 2")
 
 
 ## Whatever a villager says has room above the village.

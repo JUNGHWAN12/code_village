@@ -85,7 +85,7 @@ func run() -> void:
 		_game.get_tree().quit()
 		return
 	if _args.has("level"):
-		_game._load_level(index)
+		_game._load_level(index, false)
 	if _args.has("map"):
 		_game._show_map(clampi(int(_args["map"]), 0, Levels.maps(Levels.ALL[_game._level_index]).size() - 1))
 	if _args.has("code"):
@@ -208,7 +208,7 @@ func _measure(index: int, seconds: float) -> void:
 	await _seconds(1.0)
 	var tree := _game.get_tree()
 	var begin := Time.get_ticks_usec()
-	_game._load_level(index)
+	_game._load_level(index, false)
 	for i in 2:  # the next frame begins when this one, with the new lawn, has been drawn
 		await tree.process_frame
 	var open := (Time.get_ticks_usec() - begin) / 1000.0

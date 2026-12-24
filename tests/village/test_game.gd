@@ -73,6 +73,8 @@ func run(t: SceneTree) -> void:
 	await test_result_card_focus_and_hotkeys(t)
 	await test_command_book(t)
 	await test_error_examples(t)
+	await test_intro_and_first_steps(t)
+	await test_focus_after_blank_click(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -109,6 +111,7 @@ func _close() -> void:
 
 func _open(t: SceneTree, index: int, code: String) -> void:
 	_main.open_level(index)
+	_main.screen.request.back_to_request()
 	_main.screen.code.text = code
 	await t.process_frame
 
@@ -226,6 +229,7 @@ func test_command_book(t: SceneTree) -> void:
 	await _start(t, "book")
 	if _main._level_index != STEP_3:
 		_main.open_level(STEP_3)
+	_main.screen.request.skip_intro()
 	var screen: LevelScreen = _main.screen
 	var book := screen.book
 	var edit := screen.code.edit
@@ -253,6 +257,7 @@ func test_command_book(t: SceneTree) -> void:
 	_press(t, KEY_ESCAPE)
 	t._expect(not book.visible and _robot().cell == Vector2(2, 1), "game: Esc closes just the card")
 	_main.open_level(STEP_3)
+	screen.request.skip_intro()
 	t._expect(not book.visible, "game: seen card stays closed")
 	book.open_card(STEP_3)
 	var villager := screen.stage.villager.global_position - Vector2(0, 20)
@@ -260,6 +265,7 @@ func test_command_book(t: SceneTree) -> void:
 	_click(t, villager)
 	t._expect(not book.visible and _main._hint_stage == 0, "game: the closing click does not reach the villager")
 	_main.open_level(STEP_6)
+	screen.request.skip_intro()
 	_click(t, edit.get_global_rect().get_center())
 	var outside := screen.stage.area.end - Vector2(20, 20)
 	_click(t, outside, MOUSE_BUTTON_WHEEL_DOWN)
@@ -306,7 +312,7 @@ func test_command_book(t: SceneTree) -> void:
 	screen.code.text = "mvoe()"
 	_press(t, KEY_F7)
 	t._expect(not book.visible and edit.has_focus() and book._page._board._host == null, "game: fast run closes book")
-	_main._load_level(8)
+	_main._load_level(8, false)
 	screen.code.text = ""
 	_click(t, screen.request._banned.get_global_rect().get_center())
 	t._expect(book.showing() == "book" and "at_goal()" in book._banned.text, "game: banned line opens the book")
@@ -314,9 +320,9 @@ func test_command_book(t: SceneTree) -> void:
 	t.root.push_input(m)
 	t._expect(not book.visible and edit.has_focus() and edit.text == "m", "game: immediate typing after closing the book")
 	for number in [21, 22, 23]:
-		_main._load_level(Levels.order()[number - 1])
+		_main._load_level(Levels.order()[number - 1], false)
 		_click(t, screen.request._banned.get_global_rect().get_center())
-		await _frames(t, 3)
+		await _frames(t, 4)
 		t._expect(book.showing() == "book" and book._banned.is_visible_in_tree()
 				and book._list.get_global_rect().encloses(book._banned.get_global_rect()),
 				"game: level %d banned link scrolls to all banned commands" % number)
@@ -326,6 +332,7 @@ func test_command_book(t: SceneTree) -> void:
 	_main._show_new_card()
 	t._expect(not book.visible and not _main.progress.seen_card(3), "game: a run during the introduction skips the card this time")
 	_main._load_level(3)
+	screen.request.skip_intro()
 	t._expect(book.showing() == "card", "game: the skipped card is still due on the next visit")
 
 
@@ -1382,3 +1389,146 @@ func test_result_card_focus_and_hotkeys(t: SceneTree) -> void:
 					"hotkey %s: closes card and starts run" % OS.get_keycode_string(case[0]))
 			_press(t, KEY_ESCAPE)
 			await _until_done(t)
+
+
+func test_intro_and_first_steps(t: SceneTree) -> void:
+	await _start(t, "intro_steps")
+	var req: RequestPanel = _main.screen.request
+	var edit: CodeEdit = _main.screen.code.edit
+	var cards: CardPanel = _main.screen.cards
+	var book: CommandBook = _main.screen.book
+
+	# Level 1 opens with intro playing, editor focused, and initial first-step note.
+	t._expect(_main._level_index == STEP_1 and req.in_intro(), "intro: level 1 starts in intro")
+	t._expect(edit.has_focus(), "intro: editor has focus during intro")
+	t._expect(cards.note == "눌러서 한 줄 더 넣어요." and not _main.screen._run.pulsing,
+			"first_step: initial note on level 1 -> %s" % cards.note)
+
+	# Typing a space in the editor during intro inserts a space and does not stop the intro.
+	var before_line := req.shown_text()
+	var before_code := edit.text
+	var sp := InputEventKey.new()
+	sp.keycode = KEY_SPACE
+	sp.unicode = 32
+	sp.pressed = true
+	t.root.push_input(sp)
+	await _frames(t, 1)
+	t._expect(req.in_intro() and req.shown_text() == before_line and edit.text.length() == before_code.length() + 1,
+			"intro: typing Space in editor keeps intro playing -> %s" % [edit.text])
+
+	# Pressing move() card changes text -> "이제 [실행]을 눌러요." + pulsing teal ring.
+	_main.screen.code.text = Levels.ALL[STEP_1]["starter"]
+	_main._on_code_changed()
+	t._expect(cards.note == "눌러서 한 줄 더 넣어요." and not _main.screen._run.pulsing, "first_step: starter text has no pulse")
+	cards.picked.emit("move()", false, "")
+	await _frames(t, 1)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing, "first_step: changed text starts pulse")
+
+	# Running stops intro and pulse, updates note to post-run text.
+	await _main.start_run(false, true)
+	t._expect(not req.in_intro() and not _main.screen._run.pulsing, "first_step: run ends intro and pulse")
+	t._expect(cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "first_step: post-run note -> %s" % cards.note)
+
+	# Solving level 1 clears the note; reopening level 1 keeps it empty; level 2 has none.
+	_main.screen.code.text = Levels.ALL[STEP_1]["solution"]
+	await _main.start_run(false, true)
+	t._expect(cards.note == "" and not _main.screen._run.pulsing, "first_step: solved clears note")
+	_main.open_level(1)
+	t._expect(cards.note == "", "first_step: none on level 2")
+	_main.open_level(STEP_1)
+	t._expect(cards.note == "", "first_step: already solved level 1 has no note")
+
+	# Level 3: intro line 1 -> line 2 -> request -> new-command card opens AFTER intro finishes.
+	_main.open_level(STEP_3)
+	var intro_3: Array = Dialogue.for_level(STEP_3)["intro"]
+	t._expect(req.in_intro() and req.shown_text() == intro_3[0] and book.showing() == "",
+			"intro: level 3 starts at line 1, card waits")
+	_click(t, req.global_position + Vector2(200, 50))
+	t._expect(req.in_intro() and req.shown_text() == intro_3[1] and book.showing() == "",
+			"intro: click goes to line 2, card still waits")
+	_click(t, req.global_position + Vector2(200, 50))
+	t._expect(not req.in_intro() and book.showing() == "card" and book.label() == "turn_right()",
+			"intro: request then new-command card opens")
+	book.close()
+
+	# Hints on level 3: 4 presses give 1/3, 2/3, 3/3, 3/3; running returns to request with no tag.
+	var tags: Array = []
+	for i in 4:
+		_main.screen.hint_pressed.emit()
+		tags.append(req.tag_text())
+	t._expect(tags == ["힌트 1/3", "힌트 2/3", "힌트 3/3", "힌트 3/3"], "hints: level 3 stays at 3/3 %s" % [tags])
+	_main.screen.code.text = "move()"
+	_main.start_run(true)
+	t._expect(req.tag_text() == "", "hints: running clears tag")
+	_main._on_reset_pressed()
+	await _until_done(t)
+
+	# F5 during intro on level 4 (unseen card): ends intro, runs, no card; reopening shows card after intro.
+	_main.open_level(STEP_4)
+	t._expect(req.in_intro() and book.showing() == "", "intro: level 4 starts in intro")
+	_main.screen.code.text = "move()"
+	_press(t, KEY_F5)
+	t._expect(_main._running and not req.in_intro() and book.showing() == "", "intro: F5 ends intro and runs without card")
+	await _until_done(t)
+	t._expect(book.showing() == "" and not _main.progress.seen_card(STEP_4), "intro: card skipped this visit")
+	_main.open_level(STEP_4)
+	req.skip_intro()
+	t._expect(book.showing() == "card" and book.label() == "repeat N:", "intro: card shows on next visit after intro")
+	book.close()
+
+	# Hint during intro on level 6: ends intro, keeps hint, no card, and no later intro line overwrites it.
+	_main.open_level(STEP_6)
+	t._expect(req.in_intro(), "intro: level 6 in intro")
+	_main.screen.hint_pressed.emit()
+	t._expect(not req.in_intro() and req.tag_text() == "힌트 1/3" and book.showing() == "",
+			"intro: hint stops intro without opening card")
+
+	# Changing level during intro: old level's intro and card do not appear on the new level.
+	_main.open_level(STEP_6)
+	t._expect(req.in_intro(), "intro: level 6 in intro again")
+	_main.open_level(STEP_24)
+	t._expect(req.in_intro() and req.shown_text() == Dialogue.for_level(STEP_24)["intro"][0] and book.showing() == "",
+			"intro: switching level cancels old intro")
+
+	# After [▶ 다음 레벨] and [지도] the new level's intro plays with editor focused.
+	_main.open_level(STEP_3)
+	_main.screen.code.text = Levels.ALL[STEP_3]["solution"]
+	await _main.start_run(false, true)
+	_main.screen.result.press_next()
+	t._expect(_main._level_index == STEP_4 and req.in_intro() and edit.has_focus(),
+			"intro: plays after [▶ 다음 레벨] with editor focused")
+	_main.screen.list_pressed.emit()
+	_main._list._choose(STEP_24)
+	t._expect(_main._level_index == STEP_24 and req.in_intro() and edit.has_focus(),
+			"intro: plays after [지도] with editor focused")
+
+	# Leaving tree during intro leaves no running timer or error.
+	t.root.remove_child(_main)
+	t._expect(not req.in_intro(), "intro: stops cleanly on exit tree")
+	_main.free()
+	_main = null
+
+	# Dev flags (--level / --shot) open the level with the request at once, not waiting for an intro.
+	await _start(t, "intro_dev")
+	var dev := DevTools.new(_main, {"level": "3"})
+	await dev.run()
+	t._expect(_main._level_index == STEP_3 and not _main.screen.request.in_intro() and _main.screen.request.shown_text().contains("방향을 바꾸며"),
+			"intro: dev --level shows request immediately without intro")
+
+
+func test_focus_after_blank_click(t: SceneTree) -> void:
+	await _start(t, "focus_extra")
+	var edit: CodeEdit = _main.screen.code.edit
+	var card: ResultCard = _main.screen.result
+	var sol_3: String = Levels.ALL[STEP_3]["solution"]
+
+	# Review point (a): left press on blank paper, level title, or star row with result card open focuses editor.
+	await _open(t, STEP_3, sol_3)
+	for spot: Array in [
+		["blank paper", Vector2(10, 860)],
+		["level title", _main.screen._title.get_global_rect().get_center()],
+		["star row", _main.screen._stars.get_global_rect().get_center()],
+	]:
+		await _main.start_run(false, true)
+		_click(t, spot[1])
+		t._expect(not card.visible and edit.has_focus(), "focus: left press on %s closes card and focuses editor" % spot[0])

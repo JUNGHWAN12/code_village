@@ -8,9 +8,22 @@ const RUN_CELL := 84.0  # scale of the picture of the run button
 const TEXT_SIZE := 23
 const CUT_LEFT := 120.0
 const CUT_RIGHT := 263.0
+const PULSE_PERIOD := 1.2
+const PULSE_GROW := 9.0
+
+var pulsing: bool = false:
+	set(value):
+		if pulsing == value:
+			return
+		pulsing = value
+		_pulse_phase = 0.0
+		set_process(pulsing)
+		queue_redraw()
 
 var _text_size: int = TEXT_SIZE
 var _ring := StyleBoxFlat.new()
+var _pulse_phase: float = 0.0
+var _pulse_box := StyleBoxFlat.new()
 
 
 func _init(text_: String = "", text_size: int = TEXT_SIZE) -> void:
@@ -21,12 +34,31 @@ func _init(text_: String = "", text_size: int = TEXT_SIZE) -> void:
 	_ring.border_color = Paper.TEAL
 	_ring.set_border_width_all(2)
 	_ring.set_corner_radius_all(18)
+	_pulse_box.draw_center = false
+	_pulse_box.set_border_width_all(3)
+	set_process(false)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	# The words are drawn here, on the picture.
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color", "font_focus_color"]:
 		add_theme_color_override(state, Color.TRANSPARENT)
 	add_theme_font_size_override("font_size", _text_size)
+
+
+func _process(delta: float) -> void:
+	if not pulsing:
+		set_process(false)
+		return
+	_pulse_phase = fposmod(_pulse_phase + delta / PULSE_PERIOD, 1.0)
+	queue_redraw()
+
+
+## Maximum global rectangle reached by the pulsing ring, or empty while inactive.
+func pulse_rect() -> Rect2:
+	if not pulsing:
+		return Rect2()
+	var outer := Rect2(Vector2(-2, -1), size + Vector2(4, 8)).grow(PULSE_GROW)
+	return Rect2(global_position + outer.position, outer.size)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -64,6 +96,12 @@ func _draw() -> void:
 		draw_texture_rect_region(tex, Rect2(origin.x + left_w, origin.y, mid_w, h), Rect2(CUT_LEFT, 0.0, CUT_RIGHT - CUT_LEFT, src_h), tint)
 		draw_texture_rect_region(tex, Rect2(origin.x + left_w + mid_w, origin.y, right_w, h), Rect2(CUT_RIGHT, 0.0, src_w - CUT_RIGHT, src_h), tint)
 		foot.x += extra / 2.0
+	if pulsing and not disabled:
+		var eased := 1.0 - pow(1.0 - _pulse_phase, 2.0)
+		var ring_rect := Rect2(Vector2(-2, -1), size + Vector2(4, 8)).grow(eased * PULSE_GROW)
+		_pulse_box.border_color = Color(Paper.TEAL, (1.0 - _pulse_phase) * 0.85)
+		_pulse_box.set_corner_radius_all(int(roundf(18.0 + eased * PULSE_GROW * 0.5)))
+		draw_style_box(_pulse_box, ring_rect)
 	if has_focus():
 		draw_style_box(_ring, Rect2(Vector2(-4, -2), size + Vector2(8, 10)))
 	var font := Paper.font("title")
