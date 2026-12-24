@@ -33,6 +33,7 @@ func run(t: SceneTree) -> void:
 	await test_signals(t)
 	await test_insert(t)
 	await test_slots(t)
+	await test_not_slot(t)
 	await test_slot_keys(t)
 	await test_slot_ends(t)
 	await test_slot_continues(t)
@@ -745,6 +746,128 @@ func test_slots(t: SceneTree) -> void:
 	t._expect(code.text == "if is_blocked():\n    ", "slots: undo of a filled slot -> %s" % [code.text])
 	code.edit.undo()
 	t._expect(code.text == "", "slots: undo of a block -> %s" % [code.text])
+
+
+## Pressing the matching condition card over a waiting "not <condition>" slot keeps it and finishes the slot.
+func test_not_slot(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	var errors := ErrorCount.new()
+	OS.add_logger(errors)
+	# Real mouse clicks on the card buttons: while …: then at_goal().
+	await _start(t)
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    " and code.slot_text() == "not at_goal()", "not slot: while waits on not at_goal()")
+	_press(t, _button("at_goal()").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    ", "not slot: at_goal() keeps not at_goal() -> %s" % [code.text])
+	t._expect(code.slot_text() == "" and not edit.has_selection(), "not slot: slot is finished")
+	t._expect(edit.get_caret_line() == 1 and edit.get_caret_column() == 4, "not slot: caret in body -> %d:%d" % [edit.get_caret_line(), edit.get_caret_column()])
+	t._expect(edit.has_focus() and code.flashed_line() == 0, "not slot: focus and flash -> %s %d" % [edit.has_focus(), code.flashed_line()])
+	t._expect(code.way_out_text() == "여기를 누르면 반복 밖에 써요", "not slot: way out open -> %s" % [code.way_out_text()])
+	# Next line card goes into the body.
+	_press(t, _button("move()").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    move()", "not slot: next card in body -> %s" % [code.text])
+	# Undo and redo stay right (after body card, and right after the kept slot).
+	_key(t, KEY_Z, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    " and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+			"not slot: undo body card -> %s %d:%d" % [[code.text], edit.get_caret_line(), edit.get_caret_column()])
+	_key(t, KEY_Z, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == "", "not slot: undo while -> %s" % [code.text])
+	_key(t, KEY_Y, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    " and code.slot_text() == "not at_goal()", "not slot: redo while brings slot back")
+	_key(t, KEY_Y, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    move()", "not slot: redo body card -> %s" % [code.text])
+	# Continuing card right after counts as behind the filled slot, just like any other fill.
+	await _start(t)
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	_press(t, _button("at_goal()").get_global_rect().get_center())
+	await t.process_frame
+	_card("is not None")
+	await t.process_frame
+	t._expect(code.text == "while not at_goal() is not None:\n    " and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+			"not slot: continuing card goes behind it -> %s" % [code.text])
+	# Nested inside a block: caret and flash follow the header line.
+	await _start(t, "repeat 3:\n    ")
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	_press(t, _button("at_goal()").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "repeat 3:\n    while not at_goal():\n        " and edit.get_caret_line() == 2 and edit.get_caret_column() == 8
+			and code.flashed_line() == 1, "not slot: nested caret and flash -> %d:%d flash %d" % [edit.get_caret_line(), edit.get_caret_column(), code.flashed_line()])
+	# Redo safety when a redo step already exists before pressing at_goal().
+	await _start(t)
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	_press(t, _button("is_blocked()").get_global_rect().get_center())
+	await t.process_frame
+	_key(t, KEY_Z, 0, false, true)
+	_press(t, _button("at_goal()").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "while not at_goal():\n    " and code.slot_text() == "" and edit.get_caret_line() == 1 and edit.has_redo(),
+			"not slot: keeps redo intact")
+	_key(t, KEY_Y, 0, false, true)
+	await t.process_frame
+	t._expect(code.text == "while is_blocked():\n    ", "not slot: redo works afterwards -> %s" % [code.text])
+	# Any other card still replaces the slot, and typing still replaces it.
+	for other: String in ["is_blocked()", "on_apple()"]:
+		await _start(t)
+		_press(t, _button("while …:").get_global_rect().get_center())
+		await t.process_frame
+		_press(t, _button(other).get_global_rect().get_center())
+		await t.process_frame
+		t._expect(code.text == "while %s:\n    " % other and code.slot_text() == "" and edit.get_caret_line() == 1,
+				"not slot: %s replaces it -> %s" % [other, [code.text]])
+	await _start(t)
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	await _type(t, "at_goal()")
+	t._expect(code.text == "while at_goal():\n    " and code.slot_text() == "", "not slot: typing still replaces -> %s" % [code.text])
+	# Applies to while, if, elif, and also robot conditions (r.at_goal(), r.is_blocked(), r.on_apple()).
+	for header: String in ["while", "if", "elif"]:
+		for cond: String in ["at_goal()", "is_blocked()", "on_apple()"]:
+			await _start(t)
+			var slot := "not " + cond
+			code.insert("%s %s:\n    " % [header, slot], false, slot)
+			await t.process_frame
+			_press(t, _button(cond).get_global_rect().get_center())
+			await t.process_frame
+			t._expect(code.text == "%s %s:\n    " % [header, slot] and code.slot_text() == "" and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+					"not slot: %s %s kept -> %s" % [header, cond, [code.text]])
+	_open(Levels.number(18))
+	await t.process_frame
+	for header: String in ["while", "if", "elif"]:
+		for cond: String in ["r.at_goal()", "r.is_blocked()", "r.on_apple()"]:
+			await _start(t)
+			var slot := "not " + cond
+			code.insert("%s %s:\n    " % [header, slot], false, slot)
+			await t.process_frame
+			_press(t, _button(cond).get_global_rect().get_center())
+			await t.process_frame
+			t._expect(code.text == "%s %s:\n    " % [header, slot] and code.slot_text() == "" and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+					"not slot: robot %s %s kept -> %s" % [header, cond, [code.text]])
+	# Mismatch between plain and robot condition still replaces.
+	await _start(t)
+	_press(t, _button("while …:").get_global_rect().get_center())
+	await t.process_frame
+	_press(t, _button("r.at_goal()").get_global_rect().get_center())
+	await t.process_frame
+	t._expect(code.text == "while r.at_goal():\n    " and edit.get_caret_line() == 1, "not slot: r.at_goal() replaces not at_goal() -> %s" % [code.text])
+	await _start(t)
+	code.insert("while not r.at_goal():\n    ", false, "not r.at_goal()")
+	_card("at_goal()")
+	await t.process_frame
+	t._expect(code.text == "while at_goal():\n    " and edit.get_caret_line() == 1, "not slot: at_goal() replaces not r.at_goal() -> %s" % [code.text])
+	OS.remove_logger(errors)
+	t._expect(errors.seen.is_empty(), "not slot: no engine errors %s" % [errors.seen])
 
 
 ## Typing, Enter, Tab and Backspace while a part waits.

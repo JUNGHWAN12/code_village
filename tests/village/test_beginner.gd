@@ -195,10 +195,11 @@ func level_7() -> void:
 	await _solved(7, "while not at_goal():\n    if is_blocked():\n        turn_right()\n    else:\n        move()\n")
 
 
-## Two ifs in one loop, in the order of the hints: the way out of the first one is offered under the code.
+## Two ifs in one loop, in the order of the hints: at_goal() after while keeps its condition, and the way out of the
+## first if is offered under the code.
 func level_8() -> void:
 	await _arrive(8, "")
-	for label: String in ["while ...:", "if ...:", "on_apple()", "pick()"]:  # "while ...:" brings its condition
+	for label: String in ["while ...:", "at_goal()", "if ...:", "on_apple()", "pick()"]:
 		await _card(label)
 	_t._expect(_screen.code.way_out_text() == "여기를 누르면 조건 밖에 써요\n여기를 누르면 반복 밖에 써요", "beginner: level 8 shows both ways out -> %s" % [_screen.code.way_out_text()])
 	await _click(_screen.code.way_out_rect(0).get_center())

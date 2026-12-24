@@ -255,7 +255,8 @@ func set_folded(folded: bool) -> void:
 ## line the caret is in, one level more below a line that ends in ":". `slot` is the part of the snippet
 ## that is left selected. While a slot waits, a card for the line replaces it and the caret goes on to the
 ## body line. A card that continues a value goes behind it instead, also as the first card after it was
-## filled, and "not" goes in front of a condition (over any other slot it does nothing). A card with lines of
+## filled, and "not" goes in front of a condition (over any other slot it does nothing). A condition card whose
+## "not " form is already the waiting slot keeps it and finishes the slot. A card with lines of
 ## its own leaves the slot as it is and goes into the body; "else:" and "elif" go behind the block of their
 ## "if". One press is one step of undo.
 ## A value has no place behind a line that is complete: nothing goes in, and the last line of the panel says so.
@@ -268,7 +269,8 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		edit.apply_ime()
 	edit.cancel_code_completion()  # its options are for the text of before
 	edit.remove_secondary_carets()
-	var waiting := slot_text() != ""
+	var waited := slot_text()
+	var waiting := waited != ""
 	var continues := inline and _continues(snippet)
 	var behind: Dictionary = _filled if continues and _just_filled() else {}
 	_filled = {}
@@ -276,6 +278,15 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	# changes nothing damages the undo history while there is something to redo, and the next redo ends the game.
 	if waiting and snippet == "not " and not _can_negate():
 		edit.grab_focus()
+		return
+	# A condition card whose "not " form is already the waiting slot keeps it and finishes the slot without an edit.
+	if waiting and inline and not continues and _slot["condition"] and _is_condition(snippet) and waited == "not " + snippet:
+		var line: int = _slot["line"]
+		_fill_ends(line)
+		edit.grab_focus()
+		_flash_line = line
+		_flash_left = FLASH_SECONDS
+		queue_redraw()
 		return
 	if inline and not waiting and not continues and _line_is_complete():
 		if not _is_condition(snippet):
