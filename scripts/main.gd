@@ -300,11 +300,11 @@ func _on_save_failed() -> void:
 func start_run(step: bool, fast: bool = false) -> void:
 	if _running:
 		return
+	_save_warned = false  # before the book closes, which saves too
 	screen.result.dismiss()
 	screen.book.close()
 	_started_on_level = true
 	_example = ""
-	_save_warned = false
 	if _typed_command() in TEST_COMMANDS:
 		_last_error.clear()
 		_run_test_command(_typed_command())
