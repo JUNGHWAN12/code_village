@@ -32,6 +32,7 @@ var _list := LevelList.new()
 var _sfx := Sfx.new()
 
 var _running: bool = false  # until the run is judged and celebrated
+var _run_id: int = 0  # incremented on every run and level load, so an old celebration never shows its card
 var _interpreting: bool = false  # the program itself is running
 var _stop_requested: bool = false
 var _leaving: bool = false  # out of the tree, so nothing may wait or draw any more
@@ -93,6 +94,9 @@ func _connect_screen() -> void:
 	screen.list_pressed.connect(_on_list_pressed)
 	screen.mute_pressed.connect(_on_mute_pressed)
 	screen.code_changed.connect(_on_code_changed)
+	screen.result.again_pressed.connect(_on_result_again)
+	screen.result.list_pressed.connect(_on_list_pressed)
+	screen.result.next_pressed.connect(_on_result_next)
 	_list.level_chosen.connect(open_level)
 
 
@@ -129,6 +133,8 @@ func open_level(index: int) -> void:
 
 
 func _load_level(index: int) -> void:
+	_run_id += 1
+	screen.result.dismiss()
 	_save_code()
 	_replay_pending = false
 	_hint_stage = 0
@@ -254,6 +260,7 @@ func _on_save_failed() -> void:
 func start_run(step: bool, fast: bool = false) -> void:
 	if _running:
 		return
+	screen.result.dismiss()
 	_save_warned = false
 	if _typed_command() in TEST_COMMANDS:
 		_run_test_command(_typed_command())
@@ -276,6 +283,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 		return
 
 	_running = true
+	_run_id += 1
 	_stop_requested = false
 	_fast = fast
 	_fast_count = 0
@@ -306,11 +314,12 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_sync_visuals()
 	else:
 		_update_counts()
+	var card: Dictionary = {}
 	if result["ok"]:
 		# Stay in the running state until the celebration is done, so the player cannot start
 		# another run or switch levels in between. There is nothing left to go on with.
 		screen.set_running(true, false)
-		await _evaluate_finish(parsed["program"])
+		card = await _evaluate_finish(parsed["program"])
 	_running = false
 	if _leaving:
 		return
@@ -322,6 +331,8 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_log("멈췄어요. 처음 상태로 돌아갔어요.")
 	elif not result["ok"]:
 		_show_error(result)
+	elif not card.is_empty():
+		screen.result.open_result(card)
 	elif _replay_pending:
 		# Show the failing map/seed right away instead of leaving the player to press Run again.
 		_log("그 경우로 다시 실행해 볼게요.")
@@ -343,7 +354,8 @@ func _finish_movements() -> void:
 		robot.place(robot.cell, robot.direction)
 
 
-func _evaluate_finish(program: Array) -> void:
+func _evaluate_finish(program: Array) -> Dictionary:
+	var run_id := _run_id
 	if _world.is_solved():
 		var failed := await _check_other_maps(program)
 		if not failed.is_empty():
@@ -358,12 +370,12 @@ func _evaluate_finish(program: Array) -> void:
 			_sfx.play("fail")
 			await screen.stage.robot(0).shrug(0.6)
 			if _leaving:
-				return
+				return {}
 			_run_seed = int(failed["seed"])
 			_replay_pending = true
 			if other_map:
 				_show_map(int(failed["map"]))
-			return
+			return {}
 		var lines := _code_lines
 		var par := int(Levels.ALL[_level_index]["par"])
 		var steps := _run_commands
@@ -378,7 +390,7 @@ func _evaluate_finish(program: Array) -> void:
 		else:
 			_log("성공! 코드 %d줄 (목표 %d줄)" % [lines, par], "ok")
 		_sfx.play("success")
-		progress.add_stars(_level_index, mask)
+		var first_clear := progress.add_stars(_level_index, mask)
 		screen.set_stars(goals, progress.star_mask(_level_index))
 		var words := String(Dialogue.for_level(_level_index).get("success", ""))
 		screen.request.say("부탁 해결", words, "happy")
@@ -386,15 +398,41 @@ func _evaluate_finish(program: Array) -> void:
 			screen.stage.robot(0).show_face("happy")
 		else:
 			await screen.stage.robot(0).celebrate()
+		if _leaving or _stop_requested or _run_id != run_id:
+			return {}
+		if _fast:
+			screen.stage.robot(0).show_face("happy")
 		var tips := _star_tips(goals, mask)
-		if not tips.is_empty() and not _leaving:
+		if not tips.is_empty():
 			screen.request.say("다시 볼까요", " ".join([words] + tips), "happy")
+		var next := ResultCard.next_in(_level_index, REVIEW_LEVELS)
+		if next >= 0 and not progress.unlocked(next):
+			next = -1
+		var count := ops if String(goals[2]["kind"]) == "ops" else steps
+		return {
+			"index": _level_index,
+			"goals": goals,
+			"mask": mask,
+			"lines": lines,
+			"count": count,
+			"tips": tips,
+			"next": next,
+			"all_done": first_clear and _all_cleared(),
+		}
 	else:
 		var f := _world.failure()
 		_log(_failure_text(_world, f), "warn")
 		_villager_fails(f["kind"], {"left": f.get("left", 0)})
 		_sfx.play("fail")
 		screen.stage.robot(0).shrug(0.6)
+		return {}
+
+
+func _all_cleared() -> bool:
+	for i in Levels.ALL.size():
+		if progress.stars(i) == 0:
+			return false
+	return true
 
 
 ## The villager's words about each star this run missed.
@@ -817,6 +855,19 @@ func _on_list_pressed() -> void:
 		_list.open(REVIEW_LEVELS, progress)
 
 
+func _on_result_again() -> void:
+	if _running:
+		return
+	screen.code.clear_marks()
+	screen.values.clear()
+	_reset_board()
+
+
+func _on_result_next() -> void:
+	if screen.result.next_index >= 0:
+		open_level(screen.result.next_index)
+
+
 func _on_mute_pressed() -> void:
 	_sfx.muted = not _sfx.muted
 	screen.set_muted(_sfx.muted)
@@ -824,7 +875,7 @@ func _on_mute_pressed() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo) or _list.visible:
+	if not (event is InputEventKey and event.pressed and not event.echo) or _list.visible or screen.result.visible:
 		return
 	var key := event as InputEventKey
 	if key.keycode == KEY_F7:

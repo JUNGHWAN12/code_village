@@ -39,6 +39,7 @@ var cards := CardPanel.new()
 var request := RequestPanel.new()
 var values := ValueStrip.new()
 var stage := Stage.new()
+var result := ResultCard.new()
 ## How many times faster than normal.
 var speed: float:
 	get:
@@ -85,7 +86,7 @@ func _init() -> void:
 	_speed_words.draw.connect(_draw_speed)
 	# The village first: roofs and shadows go under everything else. The cards after the code: they open over it.
 	for part: Control in [stage, _list, _title, _hint, _mute, _stars, code, cards, _run, _step, _fast, _reset, _speed_words, _speed,
-			request, _meter, values]:
+			request, _meter, values, result]:
 		add_child(part)
 	_tips()
 	_connect()
@@ -124,6 +125,8 @@ func _connect() -> void:
 	stage.villager_pressed.connect(func() -> void:
 		if not _running:
 			hint_pressed.emit())
+	result.resized.connect(_place_result)
+	result.visibility_changed.connect(_place_result)
 	resized.connect(_lay_out)
 
 
@@ -250,7 +253,13 @@ func _lay_out() -> void:
 		stage.position = Vector2.ZERO
 		stage.size = size
 		stage.area = Rect2(VILLAGE.position + Vector2(0, push), VILLAGE.size + more - Vector2(0, push))
+	_place_result()
 	queue_redraw()
+
+
+func _place_result() -> void:
+	if is_inside_tree() and size.x >= 1.0 and size.y >= 1.0:
+		result.place_in(stage.area, Rect2(Vector2.ZERO, size))
 
 
 static func _place(what: Control, rect: Rect2) -> void:

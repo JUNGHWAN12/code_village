@@ -64,6 +64,9 @@ func run(t: SceneTree) -> void:
 	await test_run_save_tried_again(t)
 	await test_retries_get_rarer(t)
 	await test_loops_on_the_screen(t)
+	await test_result_card(t)
+	await test_result_card_cancelled_in_celebration(t)
+	await test_result_card_held_enter(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -347,11 +350,16 @@ func test_keys(t: SceneTree) -> void:
 		_press(t, KEY_ESCAPE)
 		await _until_done(t)
 		t._expect(not _main._running and _at_start(), "game: Esc stops it")
+	# Close the result card from the F7 solve, then check Esc in the code vs on a message.
+	_press(t, KEY_ESCAPE)
+	t._expect(not _main.screen.result.visible and _at_start(), "game: Esc closes the result card and resets")
+	_main.screen.code.text = "move()\n"
 	_main.screen.code.edit.grab_focus()
 	_press(t, KEY_F7)
 	await _until_done(t)
 	_press(t, KEY_ESCAPE)
-	t._expect(_robot().cell == Vector2(_main._world.goal), "game: Esc in the code leaves the village alone")
+	_press(t, KEY_ESCAPE)
+	t._expect(_robot().cell == Vector2(2, 1), "game: Esc in the code leaves the village alone")
 	_press(t, KEY_F7)
 	await _until_done(t)
 	_main.screen.code.edit.release_focus()
@@ -954,3 +962,166 @@ func test_dev_flags(t: SceneTree) -> void:
 	var saved := _bytes(folder).keys().filter(func(path: String) -> bool: return path.get_extension() in ["cfg", "bak", "tmp", "broken"])
 	t._expect(saved.is_empty(), "game: and writes no save %s" % [saved])
 	t._expect(not out[0].contains("ObjectDB instances"), "game: nothing is left over when it closes")
+
+
+func _click(t: SceneTree, at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = at
+		click.global_position = at
+		t.root.push_input(click, true)
+
+
+func test_result_card(t: SceneTree) -> void:
+	await _start(t, "result")
+	var sol_3: String = Levels.ALL[STEP_3]["solution"]
+	await _open(t, STEP_3, sol_3)
+
+	# Normal run: stars save before celebration ends, card opens only after celebration.
+	_main.start_run(false)
+	while _robot().face_kind != "happy":
+		await t.process_frame
+	t._expect(_main.progress.star_mask(STEP_3) == 7 and not _main.screen.result.visible,
+			"result: stars saved before card appears in celebration")
+	await _until_done(t)
+	var card: ResultCard = _main.screen.result
+	t._expect(card.visible and card.title_text() == "레벨 클리어!", "result: card appears after celebration")
+	t._expect(card.has_next_button() and card.next_button_focused(), "result: next button shown and focused")
+	t._expect(_main.screen.request.shown_text().contains(Dialogue.for_level(STEP_3)["success"]), "result: request keeps success words")
+
+	# [다시 하기] closes card, resets board, keeps code.
+	card.press_again()
+	t._expect(not card.visible and _at_start() and _main.screen.code.text == sol_3, "result: [다시 하기] closes, resets board, keeps code")
+
+	# Fast run opens card right away; Esc closes and resets board.
+	await _main.start_run(false, true)
+	t._expect(card.visible, "result: fast run opens card right away")
+	_press(t, KEY_ESCAPE)
+	t._expect(not card.visible and _at_start() and _main.screen.code.text == sol_3, "result: Esc closes and resets board")
+
+	# Clicking on the village closes and resets board without opening a hint.
+	await _main.start_run(false, true)
+	var tag_before: String = _main.screen.request.tag_text()
+	_click(t, _main.screen.stage.area.position + Vector2(20, 20))
+	t._expect(not card.visible and _at_start() and _main.screen.request.tag_text() == tag_before,
+			"result: village click closes and resets board")
+
+	# [지도] closes card and opens the level list.
+	await _main.start_run(false, true)
+	card.press_list()
+	t._expect(not card.visible and _main._list.visible, "result: [지도] opens level list")
+	_main._list.close()
+
+	# [▶ 다음 레벨] opens level 6 (next in REVIEW_LEVELS).
+	await _main.start_run(false, true)
+	card.press_next()
+	t._expect(not card.visible and _main._level_index == STEP_6, "result: [▶ 다음 레벨] opens level 6")
+
+	# Hidden map failure never opens the result card.
+	await _open(t, STEP_6, FIRST_MAP_ONLY)
+	var opened := [false]
+	card.visibility_changed.connect(func() -> void: opened[0] = opened[0] or card.visible)
+	await _main.start_run(false, true)
+	await _until_done(t)
+	t._expect(not card.visible and not opened[0], "result: hidden map failure does not show card")
+
+	# Level 24 (last in REVIEW_LEVELS) has no next button.
+	await _open(t, STEP_24, Levels.ALL[STEP_24]["solution"])
+	await _main.start_run(false, true)
+	t._expect(card.visible and not card.has_next_button(), "result: level 24 hides next button")
+
+	# One star shows missed-star tips on the card.
+	await _open(t, STEP_3, "turn_left()\nturn_right()\n" + sol_3)
+	await _main.start_run(false, true)
+	t._expect(card.visible and card.star_rows().map(func(r: Array) -> bool: return r[2]) == [true, false, false],
+			"result: one star shown on card")
+	t._expect(card.shown_text().contains(Dialogue.star_hint(STEP_3, "lines")), "result: missed star tip shown on card")
+
+	# Clearing the 46th level shows "모든 레벨 완료!".
+	await _start(t, "all_done")
+	for i in Levels.ALL.size():
+		if i != STEP_3:
+			_main.progress.add_stars(i, 1)
+	await _open(t, STEP_3, sol_3)
+	await _main.start_run(false, true)
+	t._expect(_main.screen.result.visible and _main.screen.result.title_text() == "모든 레벨 완료!",
+			"result: clearing all 46 shows all-done title")
+
+
+func test_result_card_cancelled_in_celebration(t: SceneTree) -> void:
+	var sol_3: String = Levels.ALL[STEP_3]["solution"]
+
+	# [처음으로] during the 1.2 s celebration: stars saved, card never appears.
+	await _start(t, "cancel_reset")
+	await _open(t, STEP_3, sol_3)
+	_main.start_run(false)
+	while _robot().face_kind != "happy":
+		await t.process_frame
+	_main.screen.reset_pressed.emit()
+	await _until_done(t)
+	await t.create_timer(1.3).timeout
+	t._expect(_main.progress.star_mask(STEP_3) == 7 and not _main.screen.result.visible,
+			"result: [처음으로] during celebration saves stars and never shows card")
+
+	# Leaving the level during the 1.2 s celebration: card never appears.
+	await _start(t, "cancel_leave")
+	await _open(t, STEP_3, sol_3)
+	_main.start_run(false)
+	while _robot().face_kind != "happy":
+		await t.process_frame
+	_main._load_level(STEP_6)
+	await t.create_timer(1.3).timeout
+	t._expect(_main._level_index == STEP_6 and not _main.screen.result.visible,
+			"result: leaving level during celebration never shows card")
+
+	# Closing the game during the 1.2 s celebration: exits cleanly without showing card.
+	await _start(t, "cancel_close")
+	await _open(t, STEP_3, sol_3)
+	_main.start_run(false)
+	while _robot().face_kind != "happy":
+		await t.process_frame
+	var card: ResultCard = _main.screen.result
+	t.root.remove_child(_main)
+	await t.process_frame
+	t._expect(not _main._running and not card.visible, "result: closing during celebration does not show card")
+	_main.free()
+	_main = null
+
+
+func test_result_card_held_enter(t: SceneTree) -> void:
+	await _start(t, "held_enter")
+	await _open(t, STEP_3, Levels.ALL[STEP_3]["solution"])
+	_main.screen.code.edit.grab_focus()
+
+	# Student starts run with Ctrl+Enter and keeps holding Enter until after the card appears.
+	var down := InputEventKey.new()
+	down.keycode = KEY_ENTER
+	down.physical_keycode = KEY_ENTER
+	down.ctrl_pressed = true
+	down.pressed = true
+	t.root.push_input(down)
+	t._expect(_main._running, "result: Ctrl+Enter starts run")
+	await _until_done(t)
+	t._expect(_main.screen.result.visible and _main._level_index == STEP_3, "result: card opens on level 3")
+
+	# Held-key repeats (even after 0.6 s) do not jump to the next level.
+	var echo := InputEventKey.new()
+	echo.keycode = KEY_ENTER
+	echo.physical_keycode = KEY_ENTER
+	echo.pressed = true
+	echo.echo = true
+	t.root.push_input(echo)
+	await t.create_timer(0.65).timeout
+	t.root.push_input(echo)
+	t._expect(_main._level_index == STEP_3 and _main.screen.result.visible, "result: held Enter never jumps to next level")
+
+	# Releasing and pressing Enter fresh after 0.6 s advances to level 6.
+	var up := InputEventKey.new()
+	up.keycode = KEY_ENTER
+	up.physical_keycode = KEY_ENTER
+	up.pressed = false
+	t.root.push_input(up)
+	_press(t, KEY_ENTER)
+	t._expect(_main._level_index == STEP_6 and not _main.screen.result.visible, "result: fresh Enter after release advances to level 6")
