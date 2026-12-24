@@ -292,12 +292,10 @@ func _insert_lines(snippet: String, slot: String) -> int:
 	var before := edit.get_line(line)
 	var indent := before.substr(0, before.length() - before.lstrip(" \t").length())
 	if _opens_block(before):
-		indent += "\t" if indent.contains("\t") else " ".repeat(edit.indent_size)
-		# An empty line that waits for the block is used.
-		if line + 1 < edit.get_line_count() and edit.get_line(line + 1) == indent:
-			line += 1
-			edit.set_caret_line(line)
-			before = indent
+		_go_into_block(line)
+		line += 1
+		before = edit.get_line(line)
+		indent = before
 	edit.set_caret_column(edit.get_line(line).length())
 	if not before.strip_edges().is_empty():
 		edit.insert_text_at_caret("\n" + indent)
@@ -307,6 +305,33 @@ func _insert_lines(snippet: String, slot: String) -> int:
 		var condition: bool = ["if ", "elif ", "while "].any(func(word: String) -> bool: return snippet.begins_with(word))
 		_select_slot(line, edit.get_line(line).rfind(slot), slot, condition)
 	return line
+
+
+## The caret to an empty line in the block that `header` opens: the next line if it is one with exactly the
+## deeper indentation, otherwise a new one.
+func _go_into_block(header: int) -> void:
+	var head := edit.get_line(header)
+	var indent := head.substr(0, head.length() - head.lstrip(" \t").length())
+	indent += "\t" if indent.contains("\t") else " ".repeat(edit.indent_size)
+	if header + 1 >= edit.get_line_count() or edit.get_line(header + 1) != indent:
+		edit.set_caret_line(header)
+		edit.set_caret_column(head.length())
+		edit.insert_text_at_caret("\n" + indent)
+	edit.set_caret_line(header + 1)
+	edit.set_caret_column(indent.length())
+
+
+## True when only the ":" that opens a block is behind the caret, not counting blanks and a comment.
+func _before_colon() -> bool:
+	if edit.get_caret_count() != 1 or edit.has_selection():
+		return false
+	var line := edit.get_line(edit.get_caret_line())
+	var column := edit.get_caret_column()
+	var rest := line.substr(column).strip_edges(true, false)
+	if not rest.begins_with(":") or not _in_code(line.substr(0, column)):
+		return false
+	rest = rest.substr(1).strip_edges()
+	return (rest.is_empty() or rest.begins_with("#")) and _opens_block(line)
 
 
 func _select_slot(line: int, from: int, part: String, condition: bool) -> void:
@@ -407,15 +432,27 @@ func _on_caret_changed() -> void:
 		_filled = {}
 
 
-## Enter and Tab would write over a waiting part: they keep it and go on to the body line.
+## Enter and Tab would write over a waiting part: they keep it and go on to the body line. Enter just before
+## the ":" of a block, where a typed value leaves the caret, goes there too instead of splitting the line.
 func _on_edit_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
-	if not key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_BACKTAB] or completing() or slot_text() == "":
+	if not key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_BACKTAB] or completing() or not edit.editable:
 		return
-	_go_below(_slot["line"])
-	edit.accept_event()
+	if slot_text() != "":
+		_go_below(_slot["line"])
+		edit.accept_event()
+		return
+	if not key.keycode in [KEY_ENTER, KEY_KP_ENTER] or key.shift_pressed:
+		return
+	if edit.has_ime_text():
+		edit.apply_ime()
+	if _before_colon():
+		edit.begin_complex_operation()  # one step of undo, apart from the typing before
+		_go_into_block(edit.get_caret_line())
+		edit.end_complex_operation()
+		edit.accept_event()
 
 
 func _process(delta: float) -> void:

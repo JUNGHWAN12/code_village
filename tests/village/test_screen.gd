@@ -30,6 +30,7 @@ func run(t: SceneTree) -> void:
 	await test_slot_keys(t)
 	await test_slot_ends(t)
 	await test_slot_continues(t)
+	await test_enter_before_colon(t)
 	await test_card_lines(t)
 	await test_flash(t)
 	await test_marks(t)
@@ -702,6 +703,66 @@ func test_slot_continues(t: SceneTree) -> void:
 		_card(label)
 		_card("not")
 		t._expect(code.text.contains(" not "), "not: turns around %s -> %s" % [label, [code.text]])
+
+
+## Enter in front of the ":" that opens a block goes into the block; the header is not split.
+func test_enter_before_colon(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	await _start(t)
+	_card("repeat N:")
+	await _type(t, "7")
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	await _type(t, "move()")
+	t._expect(code.text == "repeat 7:\n    move()", "colon: a typed number, Enter -> %s" % [code.text])
+	await _start(t)
+	for label: String in ["if ...:", "n", "%"]:
+		_card(label)
+		await t.process_frame
+	await _type(t, "2")
+	_key(t, KEY_KP_ENTER)
+	await t.process_frame
+	t._expect(code.text == "if n % 2:\n    " and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+			"colon: behind a typed value -> %s" % [code.text])
+	_open(4)
+	await _start(t, Levels.ALL[_index(4)]["starter"])
+	edit.set_caret_line(0)
+	edit.set_caret_column(8)
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	t._expect(code.text == "repeat 7:\n    \n    move()\n" and edit.get_caret_line() == 1 and edit.get_caret_column() == 4,
+			"colon: a new line above the body -> %s" % [code.text])
+	edit.undo()
+	t._expect(code.text == "repeat 7:\n    move()\n", "colon: one step of undo -> %s" % [code.text])
+	# [text, caret line, caret column, text after, caret line after, caret column after]
+	for case: Array in [
+		["repeat 7:", 0, 8, "repeat 7:\n    ", 1, 4],
+		["repeat 7  :  # 일곱 번: ", 0, 8, "repeat 7  :  # 일곱 번: \n    ", 1, 4],
+		["repeat 7:\n    \nmove()", 0, 8, "repeat 7:\n    \nmove()", 1, 4],
+		["if a:\n    repeat 2:", 1, 12, "if a:\n    repeat 2:\n        ", 2, 8],
+		# The editor's own Enter.
+		["if on_apple():", 0, 5, "if on\n_apple():", 1, 0],
+		["if a:  # b:", 0, 10, "if a:  # b\n:", 1, 0],
+		["say(\":\")", 0, 5, "say(\"\n:\")", 1, 0],
+		["x = a[1:]", 0, 7, "x = a[1\n:]", 1, 0],
+	]:
+		await _start(t, case[0])
+		edit.set_caret_line(case[1])
+		edit.set_caret_column(case[2])
+		_key(t, KEY_ENTER)
+		await t.process_frame
+		var got := [code.text, edit.get_caret_line(), edit.get_caret_column()]
+		if case[3].contains("\n:"):  # the editor may indent what it splits off
+			got = [code.text.replace("\n    ", "\n"), got[1], 0]
+		t._expect(got == [case[3], case[4], case[5]], "colon: %s at %d -> %s" % [[case[0]], case[2], got])
+	# With a selection, Enter writes over it as always.
+	await _start(t, "repeat 7:")
+	edit.select(0, 7, 0, 8)
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	t._expect(code.text.begins_with("repeat \n"), "colon: a selection -> %s" % [code.text])
 
 
 func test_marks(t: SceneTree) -> void:
