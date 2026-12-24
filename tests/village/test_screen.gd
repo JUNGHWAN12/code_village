@@ -34,6 +34,8 @@ func run(t: SceneTree) -> void:
 	await test_undo_selection(t)
 	await test_else_cards(t)
 	await test_tabs(t)
+	await test_empty_steps(t)
+	await test_random_walk(t)
 	await test_card_lines(t)
 	await test_flash(t)
 	await test_marks(t)
@@ -948,6 +950,138 @@ func test_tabs(t: SceneTree) -> void:
 				_card(label)
 		await t.process_frame
 		t._expect(code.text == case[3], "tabs: %s %s -> %s" % [[case[0]], case[2], [code.text]])
+
+
+## A press that changes nothing leaves no step in the history: an empty one damages it (and ends the game).
+func test_empty_steps(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	for way: Array in [["while ...:", "7"], ["while ...:", "n"], ["repeat N:", "7"]]:
+		await _start(t)
+		_card(way[0])
+		if way[1] == "7":
+			await _type(t, "7")
+		else:
+			_card(way[1])
+		var after := code.text
+		_key(t, KEY_Z, 0, false, true)
+		_card("not")
+		t._expect(edit.has_redo(), "empty: not over %s keeps the redo" % way[0])
+		_key(t, KEY_Y, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == after, "empty: redo behind not, %s %s -> %s" % [way[0], way[1], code.text])
+	await _start(t)
+	_card("if ...:")
+	_card("not")
+	_card("not")
+	edit.undo()
+	t._expect(code.text == "if is_blocked():\n    ", "empty: undo takes back the first not -> %s" % [code.text])
+	# Enter before the ":" with the body line there already.
+	await _start(t, "repeat 7:\n    \n")
+	edit.set_caret_line(2)
+	_card("pick()")
+	edit.undo()
+	edit.set_caret_line(0)
+	edit.set_caret_column(8)
+	_key(t, KEY_ENTER)
+	t._expect(edit.get_caret_line() == 1 and edit.has_redo(), "empty: Enter to a waiting line keeps the redo")
+	edit.redo()
+	await t.process_frame
+	t._expect(code.text == "repeat 7:\n    \npick()", "empty: redo behind Enter -> %s" % [code.text])
+
+
+## Counts what the engine reports as an error.
+class ErrorCount:
+	extends Logger
+
+	var seen: Array = []
+
+	func _log_error(function: String, file: String, line: int, message: String, rationale: String, _editor: bool,
+			_type: int, _traces: Array[ScriptBacktrace]) -> void:
+		seen.append("%s:%d %s %s %s" % [file, line, function, message, rationale])
+
+
+## Presses in any order. WALK_SEEDS=1500 in the environment walks longer.
+func test_random_walk(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	var cards: Array = ["if ...:", "while ...:", "repeat N:", "for x in 목록:", "elif ...:", "else:", "on_apple()", "n",
+			"is not None", "%", "not", "not", "move()", "pick()"]
+	var keys: Array = ["Enter", "Tab", "7", "undo", "undo", "undo", "redo", "redo", "run", "caret"]
+	var seeds: Array = range(maxi(OS.get_environment("WALK_SEEDS").to_int(), 40))
+	if not 160 in seeds:
+		seeds.append(160)  # found an empty undo step
+	var errors := ErrorCount.new()
+	OS.add_logger(errors)
+	var wrong: Array = []
+	var began := Time.get_ticks_msec()
+	for walk: int in seeds:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = walk
+		await _start(t)
+		var been := {"": true}  # every text so far
+		var done: Array = []
+		for step in 30:
+			var act: String = cards[rng.randi() % cards.size()] if rng.randf() < 0.55 else keys[rng.randi() % keys.size()]
+			done.append(act)
+			var before := code.text
+			var part := code.slot_text()
+			edit.grab_focus()
+			edit.cancel_code_completion()
+			match act:
+				"Enter": _key(t, KEY_ENTER)
+				"Tab": _key(t, KEY_TAB)
+				"7": _key(t, KEY_NONE, "7".unicode_at(0))
+				"undo": _key(t, KEY_Z, 0, false, true)
+				"redo": _key(t, KEY_Y, 0, false, true)
+				"run":
+					code.leave_slot()
+					_screen.set_running(true, false)
+					_screen.set_running(false, false)
+				"caret":
+					edit.deselect()
+					edit.set_caret_line(rng.randi() % edit.get_line_count())
+					edit.set_caret_column(rng.randi() % (edit.get_line(edit.get_caret_line()).length() + 1))
+				_: _card(act)
+			if rng.randf() < 0.3:
+				await t.process_frame
+			var bad := ""
+			for line in code.text.split("\n"):
+				if line.strip_edges().begins_with(":"):
+					bad = "a split header"
+			# What may have come and gone, not counting blanks.
+			var grew := _letters(code.text) - _letters(before)
+			match act:
+				"undo", "redo":
+					if not been.has(code.text):
+						bad = "a text that never was"
+				"Enter", "Tab", "run", "caret":
+					if grew != 0:
+						bad = "letters changed"
+				"7":
+					if grew > 1 or grew < 1 - _letters(part):
+						bad = "letters of a digit"
+				_:
+					var most := _letters(CommandCards.SLOTS.get(act, "")) + act.length() + 4
+					if grew > most or grew < -_letters(part):
+						bad = "letters of a card"
+			if not errors.seen.is_empty():
+				bad = "engine: %s" % errors.seen[0]
+			if bad != "":
+				wrong.append("seed %d %s: %s %s -> %s" % [walk, bad, done, [before], [code.text]])
+				break
+			been[code.text] = true
+		if wrong.size() >= 3:
+			break
+	OS.remove_logger(errors)
+	var took := (Time.get_ticks_msec() - began) / 1000.0
+	t._expect(wrong.is_empty(), "walk: %d seeds x 30 in %.1f s %s" % [seeds.size(), took, "\n".join(wrong)])
+
+
+static func _letters(text: String) -> int:
+	return text.replace(" ", "").replace("\n", "").replace("\t", "").length()
 
 
 func test_marks(t: SceneTree) -> void:

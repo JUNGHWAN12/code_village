@@ -242,6 +242,11 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	var continues := inline and _continues(snippet)
 	var behind: Dictionary = _filled if continues and _just_filled() else {}
 	_filled = {}
+	# "not" with nothing to turn around. It must not get as far as begin_complex_operation(): an operation that
+	# changes nothing damages the undo history while there is something to redo, and the next redo ends the game.
+	if waiting and snippet == "not " and not _can_negate():
+		edit.grab_focus()
+		return
 	var first := -1  # the first line the card wrote in
 	_inserting = true
 	edit.begin_complex_operation()
@@ -260,8 +265,7 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		first = behind["line"]
 		_go_on_behind(first, behind["column"], snippet)
 	elif waiting and snippet == "not ":
-		if _slot["condition"]:
-			first = _negate_slot()
+		first = _negate_slot()
 	elif waiting:
 		first = _slot["line"]
 		edit.insert_text_at_caret(snippet)
@@ -435,7 +439,10 @@ func _go_into_block(header: int) -> void:
 	if header + 1 >= edit.get_line_count() or edit.get_line(header + 1) != indent:
 		edit.set_caret_line(header)
 		edit.set_caret_column(edit.get_line(header).length())
+		# A step of undo of its own, apart from the typing before. Only around a change: see insert().
+		edit.begin_complex_operation()
 		edit.insert_text_at_caret("\n" + indent)
+		edit.end_complex_operation()
 	edit.set_caret_line(header + 1)
 	edit.set_caret_column(indent.length())
 
@@ -491,13 +498,17 @@ func _just_filled() -> bool:
 			and Vector2i(edit.get_caret_column(), edit.get_caret_line()) == _filled["caret"]
 
 
-## "not " in front of the condition, which stays selected. Returns the line, -1 when there was a "not" already.
+## The waiting part is a condition that has no "not" yet.
+func _can_negate() -> bool:
+	return _slot["condition"] and not _slot["text"].begins_with("not ") \
+			and not edit.get_line(_slot["line"]).substr(0, _slot["from"]).ends_with("not ")
+
+
+## "not " in front of the condition, which stays selected. Returns the line.
 func _negate_slot() -> int:
 	var line: int = _slot["line"]
 	var from: int = _slot["from"]
 	var part: String = _slot["text"]
-	if part.begins_with("not ") or edit.get_line(line).substr(0, from).ends_with("not "):
-		return -1
 	edit.deselect()
 	edit.set_caret_column(from)
 	edit.insert_text_at_caret("not ")
@@ -588,9 +599,7 @@ func _on_edit_input(event: InputEvent) -> void:
 	if edit.has_ime_text():
 		edit.apply_ime()
 	if _before_colon():
-		edit.begin_complex_operation()  # one step of undo, apart from the typing before
 		_go_into_block(edit.get_caret_line())
-		edit.end_complex_operation()
 		edit.accept_event()
 
 
