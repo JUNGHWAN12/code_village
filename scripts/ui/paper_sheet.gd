@@ -2,6 +2,7 @@ class_name PaperSheet
 extends Control
 ## A sheet of paper lying over the screen for a while. Esc or a press beside it takes it away.
 
+signal opened
 signal closed
 
 const EDGE := 12.0  # free paper around what is on the sheet
@@ -35,6 +36,7 @@ func open() -> void:
 			if sibling != self and sibling is PaperSheet and sibling.visible:
 				sibling.dismiss()
 	show()
+	opened.emit()
 
 
 ## Another sheet takes its place without choosing an action on this one.

@@ -15,6 +15,8 @@ extends RefCounted
 ##   --complete=W  type W in an empty editor and open the completion list
 ##   --wait=S    wait S seconds before the screenshot
 ##   --shot=P    save a screenshot to P after the run (or after load) and quit
+##   --card      show this level's new-command card before the screenshot
+##   --book      show the command book (--book=LABEL for a particular entry)
 ##   --help-pages  save each command page at its own size to build/help/ and quit
 ##   --sheet=3,6,24  save pictures of these levels (or "all") to build/sheet/ and quit: every map as it opens,
 ##               the solution after its run, and the last level in two smaller windows
@@ -112,6 +114,10 @@ func run() -> void:
 		_game.screen.code.edit.request_code_completion()
 	if _args.has("menu"):
 		_game._on_list_pressed()
+	if _args.has("book"):
+		_game.screen.book.open_book(index, _args["book"])
+	elif _args.has("card"):
+		_game.screen.book.open_card(index)
 	if _args.has("wait"):
 		await _seconds(float(_args["wait"]))
 	if _args.has("shot"):
@@ -175,7 +181,7 @@ func _sheet(wanted: Array[int]) -> void:
 	var start := ""
 	for index in wanted:
 		start = SHEET_FOLDER.path_join("level_%02d_" % Levels.number(index))
-		_game._load_level(index)
+		_game._load_level(index, false)
 		for map in Levels.maps(Levels.ALL[index]).size():
 			_game._show_map(map)
 			await _seconds(0.6)

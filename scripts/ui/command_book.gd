@@ -27,7 +27,7 @@ func _init(stage: Stage = null, code: CodePanel = null) -> void:
 	_stage = stage
 	_code = code
 	if stage != null:
-		stage.resized.connect(_lay_out, CONNECT_DEFERRED)
+		stage.laid_out.connect(_lay_out)
 	beside = Control.new()
 	beside.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(beside)
@@ -61,6 +61,19 @@ func open_book(index: int, command: String = "") -> void:
 	_show(index, command if command != "" else CommandHelp.LEVEL_CARD.get(index, ""), false)
 
 
+## Follow the link under the request, even when the list is longer than the paper.
+func open_banned(index: int) -> void:
+	if showing() != "book" or _index != index:
+		open_book(index)
+	_close.grab_focus()
+	_scroll_to_banned.call_deferred()
+
+
+func _scroll_to_banned() -> void:
+	if showing() == "book" and _banned.visible:
+		_list.ensure_control_visible(_banned)
+
+
 func showing() -> String:
 	if not visible:
 		return ""
@@ -80,7 +93,7 @@ func _show(index: int, command: String, card: bool) -> void:
 	_card = card
 	_list.visible = not card
 	_close.focus_mode = FOCUS_NONE if card else FOCUS_ALL
-	_page._again.focus_mode = _close.focus_mode
+	_page.replay_button().focus_mode = _close.focus_mode
 	if not card:
 		_build_list(cards)
 	open()
@@ -132,14 +145,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") and _code != null and _code.completing():
 		return  # Esc belongs to the completion list first.
-	if not _card and event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
+	if not _card and event is InputEventKey and event.pressed and event.keycode in [KEY_TAB, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus != null and is_ancestor_of(focus):
 			var order := _buttons.values()
-			if _page._again.visible and not _page._again.disabled:
-				order.append(_page._again)
+			var replay := _page.replay_button()
+			if replay.visible and not replay.disabled:
+				order.append(replay)
 			order.append(_close)
-			var next := order.find(focus) + (-1 if event.shift_pressed else 1)
+			var back: bool = event.keycode in [KEY_UP, KEY_LEFT] or (event.keycode == KEY_TAB and event.shift_pressed)
+			var next := order.find(focus) + (-1 if back else 1)
 			order[posmod(next, order.size())].grab_focus()
 			get_viewport().set_input_as_handled()
 			return
@@ -173,6 +188,9 @@ func _build_list(cards: Array[Dictionary]) -> void:
 			button.add_theme_color_override("font_hover_color", Paper.INK)
 			button.custom_minimum_size.y = 33
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var padding := button.get_theme_stylebox("normal")
+			padding.content_margin_top = 4
+			padding.content_margin_bottom = 4
 			button.pressed.connect(_select.bind(card))
 			_rows.add_child(button)
 			_buttons[card.label] = button

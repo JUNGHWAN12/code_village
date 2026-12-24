@@ -76,6 +76,10 @@ func height() -> float:
 	return size.y
 
 
+func replay_button() -> PaperButton:
+	return _again
+
+
 func stop() -> void:
 	_autoplay = false
 	_board.stop()

@@ -50,6 +50,9 @@ func _book(t: SceneTree) -> void:
 	t.root.add_child(screen)
 	var book := screen.book
 	var old := t.root.size
+	await _resize_open_card(t, screen)
+	await _long_names(t, book)
+	_value_sheet(t, screen)
 	var world := GridWorld.new()
 	world.load_level(Levels.for_map(Levels.ALL[5], 0))
 	screen.show_level(5, [], 0)
@@ -62,6 +65,7 @@ func _book(t: SceneTree) -> void:
 		book.open_card(5)
 		await t.process_frame
 		var page: CommandPage = book._page
+		t._expect(page.replay_button().focus_mode == Control.FOCUS_NONE, "help: replay leaves card focus in the code")
 		t._expect(book.size == Vector2(688, 44 + page.height()), "help: card fits its page at %s" % window)
 		t._expect(book.position.y == 192 and page._board.skin == Color.CORAL, "help: top edge and the student's robot")
 		var plan := screen.stage.plan
@@ -78,7 +82,8 @@ func _book(t: SceneTree) -> void:
 		t._expect(book._buttons.size() == 8 and book.label() == "if ...:", "help: level 6 opens at if with eight entries")
 		book._buttons["at_goal()"].pressed.emit()
 		t._expect(book.label() == "at_goal()" and page._board._host == null, "help: selected page waits for replay")
-		page._again.pressed.emit()
+		t._expect(page.replay_button().focus_mode == Control.FOCUS_ALL, "help: replay takes keyboard focus in the book")
+		page.replay_button().pressed.emit()
 		t._expect(page._board._host != null, "help: replay starts")
 		book.hide()
 		t._expect(page._board._host == null, "help: hiding stops replay")
@@ -92,7 +97,7 @@ func _book(t: SceneTree) -> void:
 	await t.process_frame
 	t._expect(book._list.get_global_rect().encloses(book._buttons["d[키]"].get_global_rect()), "help: selected command scrolled into view")
 	book.open_book(20, "robots()")
-	t._expect(book.label() == "robots()" and not book._page._again.visible and not book._page._box.has_area()
+	t._expect(book.label() == "robots()" and not book._page.replay_button().visible and not book._page._box.has_area()
 			and not book._page._tip.text.is_empty(), "help: just the label and meaning until the example is ready")
 	screen.stage.area = Rect2(672, 206, 905, 160)
 	book.open_card(5)
@@ -116,6 +121,72 @@ func _book(t: SceneTree) -> void:
 	screen.queue_free()
 	t.root.size = old
 	await t.process_frame
+
+
+func _resize_open_card(t: SceneTree, screen: LevelScreen) -> void:
+	var base := Vector2i(1600, 900)
+	t.root.size = base
+	await t.process_frame
+	for index: int in [2, 6, 23]:
+		var world := GridWorld.new()
+		world.load_level(Levels.for_map(Levels.ALL[index], 0))
+		screen.show_level(index, [], 0)
+		screen.stage.show_map(world, index, 0)
+		screen.book.open_card(index)
+		for window: Vector2i in [Vector2i(1600, 1280), base, Vector2i(1280, 720), base]:
+			t.root.size = window
+			await t.process_frame
+			await t.process_frame
+			var area := screen.stage.area
+			var top := screen.book.get_rect()
+			top.position.y = area.position.y - 14
+			var bottom := Rect2(Vector2(top.position.x, area.end.y - top.size.y), top.size)
+			var plan := screen.stage.plan
+			var tile := Vector2(1, StageLayout.TILT) * float(plan.cell)
+			var covered := 0
+			for cell: Vector2i in plan.path:
+				var rect := Rect2(StageLayout.point(plan, cell) - tile / 2, tile)
+				covered += int(top.intersects(rect)) - int(bottom.intersects(rect))
+			var best := top if covered <= 0 else bottom
+			t._expect(screen.book.showing() == "card" and screen.book.get_rect() == best,
+					"help: level %d after resize to %s uses the new path" % [index + 1, window])
+		screen.book.close()
+
+
+func _long_names(t: SceneTree, book: CommandBook) -> void:
+	for index: int in [20, 43]:
+		var label := "def __init__(self, robot):" if index == 20 else "from collections import deque"
+		book.open_book(index, label)
+		await t.process_frame
+		await t.process_frame
+		var button: PaperButton = book._buttons[label]
+		var font := button.get_theme_font("font")
+		var px := button.get_theme_font_size("font_size")
+		var high := font.get_multiline_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, button.size.x - 10, px).y
+		t._expect(px >= 16 and button.size.y >= high + 8, "help: margin around a wrapped %s, %s vs %s" % [label, button.size.y, high])
+	book.close()
+
+
+func _value_sheet(t: SceneTree, screen: LevelScreen) -> void:
+	var values := []
+	for i in 60:
+		values.append({"name": "number_%d" % i, "value": i})
+	screen.values.show_values({"scope": "", "values": values})
+	for card: bool in [true, false]:
+		if card:
+			screen.book.open_card(5)
+		else:
+			screen.book.open_book(5)
+			screen.book._page.replay_button().pressed.emit()
+		screen.values._rest.pressed.emit()
+		t._expect(screen.values.all_text() != "" and not screen.book.visible and screen.book._page._board._host == null,
+				"help: all values stop and replace the command sheet")
+		if card:
+			screen.book.open_card(5)
+		else:
+			screen.book.open_book(5)
+		t._expect(screen.values.all_text() == "" and screen.book.visible, "help: command sheet replaces all values")
+		screen.book.close()
 
 
 func _new_cards(t: SceneTree) -> void:

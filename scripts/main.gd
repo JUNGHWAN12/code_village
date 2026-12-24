@@ -152,7 +152,7 @@ func _open_example() -> void:
 
 func _check_example(line: int, message: String) -> void:
 	var text := screen.code.edit.get_line(line) if line >= 0 and line < screen.code.edit.get_line_count() else ""
-	var error := [line, text, message]
+	var error := [text, message]
 	_example = CommandHelp.label_in(text, _level_index) if error == _last_error else ""
 	_last_error = error
 
@@ -837,6 +837,7 @@ func _command(name: String, robot: int, args: Array) -> String:
 # --- Buttons and keys ---------------------------------------------------------
 
 func _on_run_pressed() -> void:
+	screen.book.close()
 	if not _running:
 		_replay_pending = false
 		start_run(false)
@@ -848,6 +849,7 @@ func _on_run_pressed() -> void:
 
 
 func _on_step_pressed() -> void:
+	screen.book.close()
 	if not _running:
 		_replay_pending = false
 		start_run(true)
@@ -863,6 +865,7 @@ func _on_step_pressed() -> void:
 
 ## Runs without animations, or finishes the current run without them.
 func _on_fast_pressed() -> void:
+	screen.book.close()
 	if not _running:
 		_replay_pending = false
 		start_run(false, true)

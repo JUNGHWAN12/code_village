@@ -275,10 +275,18 @@ func test_command_book(t: SceneTree) -> void:
 	var before := _robot().cell
 	_click(t, screen.cards._book.get_global_rect().get_center())
 	t._expect(book.showing() == "book" and _main._running, "game: open the book while stepping")
+	for key: Key in [KEY_DOWN, KEY_UP, KEY_LEFT, KEY_RIGHT]:
+		book._buttons["if ...:"].grab_focus()
+		for i in 12:
+			_press(t, key)
+			if not book.is_ancestor_of(t.root.gui_get_focus_owner()):
+				break
+		t._expect(book.is_ancestor_of(t.root.gui_get_focus_owner()), "game: arrows stay in the book, %s" % OS.get_keycode_string(key))
+	book._buttons["if ...:"].grab_focus()
 	for i in 14:
 		_press(t, KEY_TAB)
 		t._expect(book.is_ancestor_of(t.root.gui_get_focus_owner()), "game: Tab stays in the book")
-	book._page._again.pressed.emit()
+	book._page.replay_button().pressed.emit()
 	await t.create_timer(0.6).timeout
 	t._expect(book._page._board._host != null and _robot().cell == before and _main.progress.stars(STEP_6) == 0,
 			"game: example and student run independently")
@@ -286,14 +294,15 @@ func test_command_book(t: SceneTree) -> void:
 	t._expect(not book.visible and edit.has_focus() and book._page._board._host == null, "game: toggle stops demo and restores focus")
 	_press(t, KEY_F7)
 	await _until_done(t)
+	await _book_during_run(t)
 	_main.progress.add_stars(STEP_24, 1)
 	screen.book_pressed.emit()
-	book._page._again.pressed.emit()
+	book._page.replay_button().pressed.emit()
 	_main.open_level(STEP_24)
 	t._expect(not book.visible and not _main.progress.seen_card(STEP_24) and book._page._board._host == null,
 			"game: level change stops playback, stars skip the card")
 	screen.book_pressed.emit()
-	book._page._again.pressed.emit()
+	book._page.replay_button().pressed.emit()
 	screen.code.text = "mvoe()"
 	_press(t, KEY_F7)
 	t._expect(not book.visible and edit.has_focus() and book._page._board._host == null, "game: fast run closes book")
@@ -304,6 +313,13 @@ func test_command_book(t: SceneTree) -> void:
 	_click(t, book._close.get_global_rect().get_center())
 	t.root.push_input(m)
 	t._expect(not book.visible and edit.has_focus() and edit.text == "m", "game: immediate typing after closing the book")
+	for number in [21, 22, 23]:
+		_main._load_level(Levels.order()[number - 1])
+		_click(t, screen.request._banned.get_global_rect().get_center())
+		await _frames(t, 3)
+		t._expect(book.showing() == "book" and book._banned.is_visible_in_tree()
+				and book._list.get_global_rect().encloses(book._banned.get_global_rect()),
+				"game: level %d banned link scrolls to all banned commands" % number)
 	_main._load_level(3, false)
 	screen.code.text = "move()"
 	await _main.start_run(false, true)
@@ -313,6 +329,28 @@ func test_command_book(t: SceneTree) -> void:
 	t._expect(book.showing() == "card", "game: the skipped card is still due on the next visit")
 
 
+func _book_during_run(t: SceneTree) -> void:
+	var screen: LevelScreen = _main.screen
+	for keyboard: bool in [true, false]:
+		for key: Key in [KEY_F5, KEY_F6, KEY_F7]:
+			screen.code.text = "move()\nmove()\nmove()"
+			_main.start_run(true)
+			await t.create_timer(0.2).timeout
+			screen.book_pressed.emit()
+			screen.book._page.replay_button().pressed.emit()
+			t._expect(_main._running and screen.book.visible, "game: book above a paused program")
+			if keyboard:
+				_press(t, key)
+			else:
+				var button: Button = {KEY_F5: screen._run, KEY_F6: screen._step, KEY_F7: screen._fast}[key]
+				_click(t, button.get_global_rect().get_center())
+			t._expect(not screen.book.visible and screen.book._page._board._host == null,
+					"game: %s %s closes the book during a run" % [OS.get_keycode_string(key), "key" if keyboard else "button"])
+			screen.book.close()
+			_main._on_reset_pressed()
+			await _until_done(t)
+
+
 func test_error_examples(t: SceneTree) -> void:
 	await _start(t, "examples")
 	await _open(t, STEP_6, "mvoe()")
@@ -320,12 +358,13 @@ func test_error_examples(t: SceneTree) -> void:
 	for i in 2:
 		await _main.start_run(false, true)
 	t._expect(not request._example.visible, "game: no match for mvoe()")
-	for code in ["if on_apple()", "if  on_apple()", "\nif  on_apple()"]:
+	for code in ["if on_apple()", "if  on_apple()"]:
 		_main.screen.code.text = code
 		await _main.start_run(false, true)
-		t._expect(not request._example.visible, "game: a new line or changed text starts over")
+		t._expect(not request._example.visible, "game: changed text starts over")
+		_main.screen.code.text = "# comment\n" + code
 		await _main.start_run(false, true)
-		t._expect(request._example.visible, "game: second identical error offers an example")
+		t._expect(request._example.visible, "game: the same error one line lower offers an example")
 		request._example.pressed.emit()
 		t._expect(_main.screen.book.label() == "if ...:", "game: show the first matching command")
 	request.back_to_request()

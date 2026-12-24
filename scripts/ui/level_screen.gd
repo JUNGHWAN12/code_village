@@ -120,7 +120,9 @@ func _connect() -> void:
 	cards.picked.connect(code.insert)
 	cards.folded_changed.connect(_lay_out)
 	cards.book_pressed.connect(book_pressed.emit)
-	request.book_pressed.connect(book_pressed.emit)
+	request.book_pressed.connect(func() -> void: book.open_banned(_level))
+	book.opened.connect(values.all_sheet().close)
+	values.all_sheet().opened.connect(book.close)
 	request.mood_changed.connect(stage.villager.mood)
 	stage.villager.mood_changed.connect(request.show_mood)
 	stage.villager_pressed.connect(func() -> void:

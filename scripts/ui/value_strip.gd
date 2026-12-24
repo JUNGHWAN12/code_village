@@ -186,6 +186,10 @@ func _open_all() -> void:
 	_sheet.open()
 
 
+func all_sheet() -> PaperSheet:
+	return _sheet
+
+
 ## The text of the sheet with all values.
 func all_text() -> String:
 	return _all.get_parsed_text() if _sheet.visible else ""

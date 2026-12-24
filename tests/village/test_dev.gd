@@ -3,11 +3,21 @@ extends RefCounted
 
 const ROOT := "user://test_dev"
 
+class SheetProbe extends DevTools:
+	var views: Array[String] = []
+
+	func _seconds(_seconds_to_wait: float) -> void:
+		await _game.get_tree().process_frame
+
+	func _shot(_path: String) -> void:
+		views.append(_game.screen.book.showing())
+
 
 func run(t: SceneTree) -> void:
 	test_levels(t)
 	test_measure(t)
 	test_no_sheet(t)
+	await test_sheet(t)
 	t.done()
 
 
@@ -17,6 +27,29 @@ func test_levels(t: SceneTree) -> void:
 	t._expect(DevTools.levels("all") == Array(Levels.order(), TYPE_INT, "", null), "dev: all levels in play order")
 	t._expect(DevTools.levels("99,a").is_empty(), "dev: no level for a wrong number or a word")
 	t._expect(DevTools.levels("0,-1,,").is_empty(), "dev: nor below the first one")
+
+
+func test_sheet(t: SceneTree) -> void:
+	var size := t.root.size
+	var minimum := t.root.min_size
+	var title := t.root.title
+	var game: Control = load("res://scenes/main.tscn").instantiate()
+	game.progress = Progress.new(ROOT, true)
+	t.root.add_child(game)
+	var probe := SheetProbe.new(game, {"sheet": "6"})
+	await probe._sheet([5])
+	t._expect(not probe.views.is_empty() and probe.views.all(func(view: String) -> bool: return view == ""),
+			"dev: --sheet shows each map without a card %s" % [probe.views])
+	for mode: String in ["book", "card"]:
+		var args := {"level": "6"}
+		args[mode] = ""
+		await SheetProbe.new(game, args).run()
+		t._expect(game.screen.book.showing() == mode, "dev: --%s opens the requested view" % mode)
+	game.queue_free()
+	await t.process_frame
+	t.root.min_size = minimum
+	t.root.size = size
+	t.root.title = title
 
 
 func test_measure(t: SceneTree) -> void:

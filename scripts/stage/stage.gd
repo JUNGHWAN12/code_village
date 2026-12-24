@@ -8,6 +8,8 @@ extends Control
 
 ## A click on the villager.
 signal villager_pressed
+## The new plan and its pictures are in place, including after a window resize.
+signal laid_out
 
 ## By index, as CodeInterpreter.ROBOT_NAMES.
 const ROBOT_COLORS: Array[Color] = [Color("#E07B2E"), Color("#3A6FC4"), Color("#1E6B4F"), Color("#8E3B6E")]
@@ -277,6 +279,7 @@ func _lay_out() -> void:
 	_make_way()
 	_follow()
 	queue_redraw()
+	laid_out.emit()
 
 
 func _place_props() -> void:
