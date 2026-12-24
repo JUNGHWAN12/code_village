@@ -47,6 +47,8 @@ func run(t: SceneTree) -> void:
 	await test_way_out(t)
 	await test_way_out_hidden(t)
 	await test_way_out_undo(t)
+	await test_way_out_drag(t)
+	await test_way_out_held(t)
 	await test_number_note(t)
 	await test_value_cards(t)
 	await test_flash(t)
@@ -166,7 +168,50 @@ func _press(t: SceneTree, at: Vector2) -> void:
 		click.pressed = down
 		click.position = at
 		click.global_position = at
-		t.root.push_input(click, true)
+		_screen.get_viewport().push_input(click, true)
+
+
+## Selecting asks for the place of the mouse, which the window has not without a display. A view of its own takes it
+## from the events.
+func _into_view(t: SceneTree) -> void:
+	var view := SubViewport.new()
+	view.size = t.root.size
+	t.root.add_child(view)
+	_screen.reparent(view, false)
+
+
+func _out_of_view(t: SceneTree) -> void:
+	var view := _screen.get_viewport()
+	_screen.reparent(t.root, false)
+	view.queue_free()
+	await t.process_frame
+
+
+## The left button goes down at `from`, the mouse moves to `to` in steps and lets go there unless `hold`.
+func _drag(t: SceneTree, from: Vector2, to: Vector2, hold: bool = false, steps: int = 4) -> void:
+	_left(t, from, true)
+	for i in steps:
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		motion.position = from.lerp(to, (i + 1.0) / steps)
+		motion.global_position = motion.position
+		motion.relative = (to - from) / steps
+		_screen.get_viewport().push_input(motion, true)
+	if not hold:
+		_left(t, to, false)
+
+
+func _left(t: SceneTree, at: Vector2, down: bool, double: bool = false, shift: bool = false, ctrl: bool = false, alt: bool = false) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = down
+	click.double_click = double
+	click.shift_pressed = shift
+	click.ctrl_pressed = ctrl
+	click.alt_pressed = alt
+	click.position = at
+	click.global_position = at
+	_screen.get_viewport().push_input(click, true)
 
 
 # --- Places ---------------------------------------------------------------------
@@ -628,7 +673,7 @@ func _key(t: SceneTree, keycode: Key, unicode: int = 0, shift: bool = false, ctr
 		event.shift_pressed = shift
 		event.ctrl_pressed = ctrl
 		event.pressed = down
-		t.root.push_input(event, true)
+		_screen.get_viewport().push_input(event, true)
 
 
 ## Letter by letter, with a frame after each so that completion can open as it does for a player.
@@ -993,10 +1038,135 @@ func test_way_out_undo(t: SceneTree) -> void:
 		t._expect(code.text == before + "\nmove()", "way undo: redo brings both back -> %s" % [code.text])
 
 
+## Only a finished plain click leads out: the press alone and a drag are for selecting, as in any editor.
+func test_way_out_drag(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	_into_view(t)
+	var top := edit.global_position + edit.get_theme_stylebox("normal").get_offset() + Vector2(edit.get_total_gutter_width() + 1, CodePanel.LINE * 0.5)
+	for text: String in ["move()\nmove()", "repeat 4:\n    move()", "repeat 4:\n    move()\n", "repeat 4:\n    move()\n    "]:
+		await _start(t, text)
+		edit.set_caret_line(1)
+		edit.set_caret_column(edit.get_line(1).length())
+		_card("pick()")
+		var with_card := code.text
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == text and edit.has_redo(), "drag: %s with something to redo -> %s" % [[text], [code.text]])
+		_drag(t, _under(), top, true)
+		t._expect(code.text == text and edit.has_redo(), "drag: %s, nothing is written while it is held" % [[text]])
+		_left(t, top, false)
+		await t.process_frame
+		t._expect(edit.get_selected_text() == text and code.text == text, "drag: %s is selected -> %s" % [[text], [edit.get_selected_text(), code.text]])
+		_key(t, KEY_Y, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == with_card, "drag: %s, redo still works -> %s" % [[text], [code.text]])
+	var program := "repeat 4:\n    move()"
+	# Out of the text and back to where it began, and a hand that trembles.
+	await _start(t, program)
+	_drag(t, _under(), top, true)
+	_drag_on(t, top, _under())
+	t._expect(code.text == program, "drag: there and back is no click -> %s" % [code.text])
+	await _start(t, program)
+	_drag(t, _under(), _under() - Vector2(3, 2), false, 2)
+	t._expect(code.text == program + "\n" and edit.get_caret_line() == 2, "drag: two points are a click -> %s" % [code.text])
+	# The press alone, a release of another place, keys that change what a click means.
+	await _start(t, program)
+	_left(t, _under(), true)
+	t._expect(code.text == program and not edit.has_undo(), "press: writes nothing")
+	_left(t, _under(), false)
+	t._expect(code.text == program + "\n" and edit.get_caret_line() == 2, "press: letting go leads out -> %s" % [code.text])
+	for mask: Array in [[true, false, false], [false, true, false], [false, false, true]]:
+		await _start(t, program)
+		_left(t, _under(), true, false, mask[0], mask[1], mask[2])
+		_left(t, _under(), false, false, mask[0], mask[1], mask[2])
+		t._expect(code.text == program and not edit.has_undo(), "press: with Shift, Ctrl, Alt %s nothing is written" % [mask])
+		edit.remove_secondary_carets()
+	await _start(t, program)
+	_left(t, _under(), true)
+	_key(t, KEY_NONE, "x".unicode_at(0))
+	_left(t, _under(), false)
+	t._expect(code.text == program + "x", "press: nor after a letter in between -> %s" % [code.text])
+	await _start(t, program)
+	_left(t, _under(), true)
+	_screen.set_running(true, false)
+	_left(t, _under(), false)
+	_screen.set_running(false, false)
+	t._expect(code.text == program, "press: nor in a run that has begun in between")
+	# Everything selected before: the click ends that.
+	await _start(t, program)
+	edit.select_all()
+	_press(t, _under())
+	await t.process_frame
+	t._expect(code.text == program + "\n" and not edit.has_selection() and edit.get_caret_line() == 2, "press: over a selection -> %s" % [code.text])
+	# Two and three quick presses are for selecting.
+	await _start(t, program)
+	_left(t, _under(), true, true)
+	_left(t, _under(), false)
+	t._expect(code.text == program, "press: nor by the second press of a double-click")
+	_left(t, _under(), true)
+	_left(t, _under(), false)
+	t._expect(code.text == program, "press: nor by the third -> %s" % [code.text])
+	await _out_of_view(t)
+
+
+## Moves on from a drag that is still held, and lets go.
+func _drag_on(t: SceneTree, from: Vector2, to: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = to
+	motion.global_position = to
+	motion.relative = to - from
+	_screen.get_viewport().push_input(motion, true)
+	_left(t, to, false)
+
+
+## A held arrow only moves the caret; a new press on the last line leads out.
+func test_way_out_held(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	for text: String in ["repeat 4:\n    move()", "repeat 4:\n    move()\n    ", "repeat 4:\n" + "    move()\n".repeat(13) + "    move()"]:
+		await _start(t, text)
+		_card("pick()")
+		var with_card := code.text
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		edit.set_caret_line(0)
+		edit.set_caret_column(0)
+		_hold(t, KEY_DOWN, 30)
+		var last := edit.get_line_count() - 1
+		t._expect(code.text == text and edit.has_redo() and edit.get_caret_line() == last, "held: %s, the arrow stops in the last line -> %d" % [[text.left(30)], edit.get_caret_line()])
+		_key(t, KEY_Y, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == with_card, "held: redo still works")
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		edit.set_caret_line(last)
+		_hold(t, KEY_DOWN, 5)
+		t._expect(code.text == text + "\n" and edit.get_caret_line() == last + 1, "held: a new press makes one line, its repeats none -> %s" % [code.text.right(20)])
+		_key(t, KEY_Z, 0, false, true)
+		await t.process_frame
+		t._expect(code.text == text, "held: one step of undo")
+
+
+## A press of a key and its repeats, until it is let go.
+func _hold(t: SceneTree, keycode: Key, repeats: int) -> void:
+	for i in repeats + 2:
+		var event := InputEventKey.new()
+		event.keycode = keycode
+		event.physical_keycode = keycode
+		event.pressed = i <= repeats
+		event.echo = i > 0 and i <= repeats
+		_screen.get_viewport().push_input(event, true)
+
+
 ## A card with a number to choose says so on the last line of the editor.
 func test_number_note(t: SceneTree) -> void:
 	_open(8)
 	var code := _screen.code
+	var edit := code.edit
 	var words := "몇 번 할지 숫자를 적어요."
 	for label: String in ["repeat N:", "for i in range(3):"]:
 		await _start(t)
@@ -1011,6 +1181,34 @@ func test_number_note(t: SceneTree) -> void:
 		_key(t, KEY_Z, 0, false, true)
 		await t.process_frame
 		t._expect(code.log_text() == "앞의 말", "note: undo does not bring it back")
+		# It stands as long as the number is the selected part, whatever ends that.
+		for way: String in ["Enter", "Tab", "right", "left", "down", "end", "under", "body", "all", "run", "button", "message"]:
+			await _start(t)
+			_screen.log_line("앞의 말", "info")
+			_card(label)
+			await t.process_frame
+			await t.process_frame
+			var now := "앞의 말"
+			match way:
+				"Enter": _key(t, KEY_ENTER)
+				"Tab": _key(t, KEY_TAB)
+				"right": _key(t, KEY_RIGHT)
+				"left": _key(t, KEY_LEFT)
+				"down": _key(t, KEY_DOWN)
+				"end": _key(t, KEY_END)
+				"under": _press(t, _under())
+				"body": _press(t, edit.global_position + Vector2(CodePanel.NUMBERS + 200, CodePanel.TOP + CodePanel.LINE * 1.5))
+				"all": edit.select_all()
+				"run": code.leave_slot()
+				"button":  # the focus alone does not end it
+					_screen._hint.grab_focus()
+					now = words
+				"message":
+					_screen.log_line("새 말", "info")
+					_key(t, KEY_ENTER)
+					now = "새 말"
+			await t.process_frame
+			t._expect((code.slot_text() != "") == (way == "button") and code.log_text() == now, "note: %s, then %s -> %s" % [label, way, code.log_text()])
 	for label: String in ["if ...:", "for x in 목록:", "move()"]:
 		await _start(t)
 		_screen.log_line("앞의 말", "info")
@@ -1535,6 +1733,7 @@ class ErrorCount:
 ## Presses in any order. WALK_SEEDS=1500 in the environment walks longer.
 func test_random_walk(t: SceneTree) -> void:
 	_open(8)
+	_into_view(t)
 	var code := _screen.code
 	var edit := code.edit
 	var cards: Array = ["if ...:", "while ...:", "repeat N:", "for x in 목록:", "elif ...:", "else:", "on_apple()", "n",
@@ -1542,7 +1741,7 @@ func test_random_walk(t: SceneTree) -> void:
 	# Not here: Delete at the very end and Shift+Tab with nothing to unindent leave an empty step of undo in a
 	# plain CodeEdit too.
 	var keys: Array = ["Enter", "Enter", "Tab", "Tab", "Backspace", "7", "word", "word", "undo", "undo", "undo", "redo", "redo", "run", "caret",
-			"under", "under", "down"]
+			"under", "under", "down", "hold", "drag", "drag"]
 	var seeds: Array = range(maxi(OS.get_environment("WALK_SEEDS").to_int(), 40))
 	var errors := ErrorCount.new()
 	OS.add_logger(errors)
@@ -1558,7 +1757,8 @@ func test_random_walk(t: SceneTree) -> void:
 			var act: String = cards[rng.randi() % cards.size()] if rng.randf() < 0.55 else keys[rng.randi() % keys.size()]
 			done.append(act)
 			var before := code.text
-			var part := code.slot_text()
+			var waits := code.slot_text() != ""  # this also settles what undo has left selected
+			var part := edit.get_selected_text()  # gives way to what is written
 			edit.grab_focus()
 			var listed := code.completing()
 			var version := edit.get_version()
@@ -1577,6 +1777,13 @@ func test_random_walk(t: SceneTree) -> void:
 				"redo": _key(t, KEY_Y, 0, false, true)
 				"under": _press(t, _under())
 				"down": _key(t, KEY_DOWN)
+				"hold":
+					edit.cancel_code_completion()
+					_hold(t, KEY_DOWN, 40)
+				"drag":
+					edit.cancel_code_completion()
+					edit.deselect()  # else the editor moves the selected text, with errors of its own
+					_drag(t, _under(), edit.global_position + Vector2(CodePanel.NUMBERS + rng.randi() % 200, CodePanel.TOP + rng.randi() % 100))
 				"run":
 					code.leave_slot()
 					_screen.set_running(true, false)
@@ -1606,7 +1813,10 @@ func test_random_walk(t: SceneTree) -> void:
 				"Enter", "Tab" when listed:
 					if grew < -4 or grew > 30:
 						bad = "letters of a completion"
-				"Enter", "Tab", "run", "caret", "under", "down":
+				"Enter", "Tab" when part != "" and not waits:
+					if grew > 0 or grew < -_letters(part):
+						bad = "letters under a selection"
+				"Enter", "Tab", "run", "caret", "under", "down", "hold", "drag":
 					if grew != 0:
 						bad = "letters changed"
 				"Backspace":
@@ -1624,6 +1834,8 @@ func test_random_walk(t: SceneTree) -> void:
 						bad = "letters of a card"
 			if not errors.seen.is_empty():
 				bad = "engine: %s" % errors.seen[0]
+			if act == "drag" and code.text != before:
+				bad = "a drag that writes"
 			if bad != "":
 				wrong.append("seed %d %s: %s %s -> %s" % [walk, bad, done, [before], [code.text]])
 				break
@@ -1631,6 +1843,7 @@ func test_random_walk(t: SceneTree) -> void:
 		if wrong.size() >= 3:
 			break
 	OS.remove_logger(errors)
+	await _out_of_view(t)
 	var took := (Time.get_ticks_msec() - began) / 1000.0
 	t._expect(wrong.is_empty(), "walk: %d seeds x 30 in %.1f s %s" % [seeds.size(), took, "\n".join(wrong)])
 

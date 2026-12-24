@@ -47,6 +47,7 @@ const BLOCK_NAMES: Dictionary = {
 	"class": "묶음", "try": "묶음", "except": "묶음", "finally": "묶음",
 }
 const HELP_SIZE := 17
+const CLICK_ROOM := 10.0  # a hand trembles this far without meaning to drag
 const NOTE_NUMBER := "몇 번 할지 숫자를 적어요."
 const NOTE_VALUE := "값은 = 뒤나 괄호 안에 넣어요."
 const NOTE_NOT := "not은 조건 앞에 넣어요."
@@ -107,6 +108,10 @@ var _log_height: float = LOG
 var _log_kind: String = ""
 var _entry: Array = ["", "info"]  # the newest entry of the log and its kind
 var _note_version: int = -1  # of the text while a note stands in place of the entry, -1 = none does
+var _note_of_slot: bool = false  # the note goes as soon as no part is selected any more
+## A press under the program that can still become a click: {"at", "version", "line", "column", "selected"}, with the caret
+## and the selection of before.
+var _under: Dictionary = {}
 var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the part that waits for a card
 ## {"line", "column"} behind what has just filled a slot and {"caret"} where that card left it. Empty after
 ## anything else.
@@ -310,6 +315,7 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		_waits.append({"code": edit.text, "slot": _slot.duplicate()})
 		if slot_text().is_valid_int():
 			_show_note(NOTE_NUMBER, "info")
+			_note_of_slot = true
 	edit.grab_focus()
 	if first >= 0:
 		_flash_line = first
@@ -325,6 +331,7 @@ func leave_slot() -> void:
 	edit.deselect()
 	_slot = {}
 	_filled = {}
+	_end_slot_note()
 
 
 ## The selected part that waits for a card, "" = none.
@@ -644,13 +651,17 @@ func _on_caret_changed() -> void:
 		_slot = {}
 	if not _just_filled():
 		_filled = {}
+	_end_slot_note()
 
 
 ## Enter and Tab would write over a waiting part: they keep it and go on to the body line. Enter just before
 ## the ":" of a block, where a typed value leaves the caret, goes there too instead of splitting the line.
 func _on_edit_input(event: InputEvent) -> void:
 	_settle_replay()
-	if _leads_out(event):
+	if event is InputEventMouse:
+		_watch_click(event)
+		return
+	if _arrow_leads_out(event):
 		_go_outside()
 		edit.accept_event()
 		return
@@ -673,6 +684,7 @@ func _on_edit_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_end_slot_note()  # an arrow can end a selection without moving the caret
 	if _flash_line < 0:
 		return
 	_flash_left -= delta
@@ -755,15 +767,46 @@ func _way_out_band() -> Rect2:
 	return Rect2(0, top, size.x, LINE) if top > TOP - 0.5 and top + LINE < edit.size.y + 0.5 else Rect2()
 
 
-## A click under the last line, or the arrow down on it.
-func _leads_out(event: InputEvent) -> bool:
-	if event is InputEventMouseButton:
-		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT or event.shift_pressed or event.alt_pressed:
-			return false
+## A plain click under the last line leads out when the button is let go. The editor gets every event as well, so
+## that pressing and dragging there selects as anywhere else.
+func _watch_click(event: InputEventMouse) -> void:
+	var press := _under
+	if event is InputEventMouseMotion:
+		if not press.is_empty() and event.position.distance_to(press["at"]) > CLICK_ROOM:
+			_under = {}
+		return
+	_under = {}
+	if event.button_index != MOUSE_BUTTON_LEFT or event.get_modifiers_mask() != 0:
+		return
+	if event.pressed:
 		var line: float = edit.scroll_vertical + (event.position.y - TOP) / LINE
-		return line >= edit.get_line_count() and _way_out_is_open() and _last_block() != ""
+		if event.double_click or line < edit.get_line_count() or not _way_out_is_open() or _last_block() == "":
+			return
+		if edit.has_ime_text():
+			edit.apply_ime()
+		_under = {"at": event.position, "version": edit.get_version(), "line": edit.get_caret_line(), "column": edit.get_caret_column(),
+				"selected": _selection()}
+	# A selection of before is still there where the press could have begun to move the selected text.
+	elif not press.is_empty() and press["version"] == edit.get_version() and _selection() in [Rect2i(), press["selected"]] and _way_out_is_open() \
+			and event.position.distance_to(press["at"]) <= CLICK_ROOM:
+		# Undo brings the caret back to where it was before the press.
+		edit.remove_secondary_carets()
+		edit.set_caret_line(press["line"], false)
+		edit.set_caret_column(press["column"], false)
+		_go_outside()
+
+
+## From line and column to line and column, empty without one.
+func _selection() -> Rect2i:
+	if not edit.has_selection():
+		return Rect2i()
+	return Rect2i(edit.get_selection_from_line(), edit.get_selection_from_column(), edit.get_selection_to_line(), edit.get_selection_to_column())
+
+
+## A new press of the arrow down on the last line; the repeats of a held one only move the caret.
+func _arrow_leads_out(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.keycode != KEY_DOWN or key.get_modifiers_mask() != 0:
+	if key == null or not key.pressed or key.echo or key.keycode != KEY_DOWN or key.get_modifiers_mask() != 0:
 		return false
 	var at := edit.get_caret_line()
 	return at == edit.get_line_count() - 1 and not _is_outside(at) and _way_out_is_open() and _last_block() != ""
@@ -868,19 +911,28 @@ func _show_line(line: int) -> void:
 func show_log(entry: String, kind: String) -> void:
 	_entry = [entry, kind]
 	_note_version = -1
+	_note_of_slot = false
 	_write_log(entry, kind)
 
 
-## A word about the last press of a card, in place of the newest entry until the text changes. Not part of the log.
+## A word about the last press of a card, in place of the newest entry until the text changes, or as long as the part
+## is selected that it is about (_note_of_slot). Not part of the log.
 func _show_note(words: String, kind: String) -> void:
 	_note_version = edit.get_version()
+	_note_of_slot = false
 	_write_log(words, kind)
 
 
 func _end_note() -> void:
 	if _note_version >= 0:
 		_note_version = -1
+		_note_of_slot = false
 		_write_log(_entry[0], _entry[1])
+
+
+func _end_slot_note() -> void:
+	if _note_of_slot and slot_text() == "":
+		_end_note()
 
 
 func _write_log(entry: String, kind: String) -> void:
