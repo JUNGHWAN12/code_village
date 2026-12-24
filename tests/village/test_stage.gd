@@ -23,7 +23,7 @@ func run(t: SceneTree) -> void:
 	await test_goal_note(t, stage)
 	test_trail(t, stage)
 	await test_again(t, stage)
-	test_lawn(t, stage)
+	await test_lawn(t, stage)
 	await test_robots(t, stage)
 	await test_follow(t, stage)
 	await test_new_area(t, stage)
@@ -302,6 +302,67 @@ func test_lawn(t: SceneTree, stage: Stage) -> void:
 	t._expect(lawn.render_target_update_mode == SubViewport.UPDATE_ONCE, "stage: the lawn is painted once")
 	lawn.paint(stage.plan, AREA, 1.5)
 	t._expect(absf(lawn.size.x - lawn.rect.size.x * 1.5) <= 1.0, "stage: a sharper lawn on a bigger screen -> %s" % lawn.size)
+	await _test_lawn_coverage(t, stage)
+
+
+## No bare paper shows inside the lawn outline (levels 8, 16, 30 hit the Compatibility polygon bug).
+func _test_lawn_coverage(t: SceneTree, stage: Stage) -> void:
+	var cases: Array = [
+		[1, 1, Rect2(672, 206, 905, 560), 1.0],
+		[8, 1, Rect2(672, 206, 905, 560), 1.0],
+		[16, 1, Rect2(672, 206, 905, 560), 0.8],
+		[30, 1, Rect2(672, 206, 905, 940), 1.0],
+	]
+	var lawn := stage._lawn
+	for c: Array in cases:
+		var number: int = c[0]
+		var map_no: int = c[1]
+		var base_area: Rect2 = c[2]
+		var sc: float = c[3]
+		var idx: int = Levels.order()[number - 1]
+		var push := maxi(0, RequestPanel.request_lines(idx) - RequestPanel.LINES) * RequestPanel.LINE
+		var area := Rect2(base_area.position + Vector2(0, push), base_area.size - Vector2(0, push))
+		var plan := StageLayout.plan(Levels.maps(Levels.ALL[idx])[map_no - 1], Levels.chapter_of(idx), idx, map_no - 1, area)
+		lawn.paint(plan, area, sc)
+		if DisplayServer.get_name() != "headless":
+			await t.process_frame
+			await RenderingServer.frame_post_draw
+			var img := lawn.get_texture().get_image()
+			var low := _lawn_holes(lawn, img, sc)
+			t._expect(low == 0, "stage: level %d map %d (scale %.1f) has no bare paper inside lawn -> %d px" % [number, map_no, sc, low])
+		else:
+			var tri := Geometry2D.triangulate_polygon(lawn._coast)
+			t._expect(tri.size() == (lawn._coast.size() - 2) * 3,
+					"stage: level %d map %d coast triangulates whole polygon" % [number, map_no])
+	_open(stage, 6)
+
+
+static func _lawn_holes(lawn: Lawn, img: Image, sc: float) -> int:
+	var w := img.get_width()
+	var h := img.get_height()
+	var data := img.get_data()
+	var margin := int(ceilf(6.0 * sc))
+	var low := 0
+	for y in h:
+		var row_off := y * w * 4
+		var fx := -1
+		var lx := -1
+		for x in w:
+			if data[row_off + x * 4 + 3] >= 200:
+				fx = x
+				break
+		if fx < 0:
+			continue
+		for x in range(w - 1, fx - 1, -1):
+			if data[row_off + x * 4 + 3] >= 200:
+				lx = x
+				break
+		for x in range(fx + margin, lx - margin):
+			if data[row_off + x * 4 + 3] < 242:
+				var p := lawn.rect.position + Vector2(x + 0.5, y + 0.5) / sc
+				if lawn._is_inside(p) and lawn._to_edge(p) >= 6.0:
+					low += 1
+	return low
 
 
 func test_robots(t: SceneTree, stage: Stage) -> void:

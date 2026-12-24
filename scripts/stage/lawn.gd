@@ -123,7 +123,12 @@ func _draw_first_coat() -> void:
 		if not _is_inside(_coast[i] + inward * 4.0):
 			inward = -inward
 		edge.append(_coast[i] + inward * (0.5 + 3.0 * absf(_lean.get_noise_2d(i * 30.0, -900.0))))
-	_canvas.draw_colored_polygon(edge, FIRST_COAT)
+	# Triangulated primitives avoid a Compatibility renderer bug that drops a vertex color on large polygons.
+	var triangles := Geometry2D.triangulate_polygon(edge)
+	var colors := PackedColorArray([FIRST_COAT, FIRST_COAT, FIRST_COAT])
+	for i in range(0, triangles.size(), 3):
+		_canvas.draw_primitive(PackedVector2Array([edge[triangles[i]], edge[triangles[i + 1]], edge[triangles[i + 2]]]),
+				colors, PackedVector2Array())
 	edge.append(edge[0])
 	_canvas.draw_polyline(edge, FIRST_COAT, 2.0, true)
 
