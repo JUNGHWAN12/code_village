@@ -128,6 +128,10 @@ func test_level_data(t: SceneTree) -> void:
 		t._expect(goal.contains("{'apple': ") and not goal.contains("{\"apple\""), "level %d: the dictionary looks as it is shown" % number)
 	var hint: String = Dialogue.LEVELS[2]["hints"][0]
 	t._expect(hint.contains("로봇 머리 위의 화살표") and not hint.contains("발밑"), "level 3: hint -> %s" % hint)
+	# The last hint of the levels with a step behind the repeat tells the way out of it.
+	for number in [4, 5]:
+		hint = _level(number)["hint"]
+		t._expect("반복 밖" in hint and "코드 아래 빈 곳을 누르" in hint, "level %d: the last hint -> %s" % [number, hint])
 
 
 func test_export(t: SceneTree) -> void:

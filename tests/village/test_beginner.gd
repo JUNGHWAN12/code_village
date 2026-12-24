@@ -1,6 +1,6 @@
 extends RefCounted
 ## The way of a pupil who sits down for the first time: levels 1 to 6 with the mouse on what is on the screen, and keys
-## only for the number of a repeat and for leaving its block. Real scene, real events, no code set, no handler
+## only for the number of a repeat. Real scene, real events, no code set, no handler
 ## called. Saves only inside user://test_beginner/.
 
 const ROOT := "user://test_beginner"
@@ -39,6 +39,7 @@ func run(t: SceneTree) -> void:
 	await level_4()
 	await level_5()
 	await level_6()
+	await level_5_other_ways()
 	_main.queue_free()
 	await t.process_frame
 	_wipe(ROOT)
@@ -105,12 +106,56 @@ func level_5() -> void:
 	await _key(KEY_4)
 	for label: String in ["move()", "turn_right()", "move()", "pick()", "turn_left()"]:
 		await _card(label)
-	# Out of the block: no line lies under it, so only the keyboard is left. Nothing on the screen tells this.
-	await _key(KEY_ENTER)
-	await _key(KEY_BACKSPACE)
+	# Out of the block: where the editor says so.
+	_t._expect(_screen.code.way_out_text() == "여기를 누르면 반복 밖에 써요", "beginner: level 5 shows the way out of the repeat")
+	await _click(_screen.code.way_out_rect().get_center())
 	await _card("move()")
 	await _click(_screen._fast)
 	await _solved(5, "repeat 4:\n    move()\n    turn_right()\n    move()\n    pick()\n    turn_left()\nmove()")
+
+
+## What a pupil tries after turn_left(), and where the last move() ends up.
+func level_5_other_ways() -> void:
+	await _click(_screen._list)
+	for row: Button in _main._list._rows.get_children():
+		if row.text == Levels.title(4):
+			await _click(row)
+			break
+	await _arrive(5, "")
+	await _empty_editor()
+	var block := "repeat 4:\n    move()\n    turn_right()\n    move()\n    pick()\n    turn_left()"
+	# way -> the program then, solved?
+	for case: Array in [["the card at once", "\n    move()", false], ["a click under the code", "\nmove()", true], ["arrow down", "\nmove()", true],
+			["Enter", "\n    move()", false]]:
+		await _card("repeat N:")
+		_t._expect(_screen.code.log_text() == "몇 번 할지 숫자를 적어요.", "beginner: the editor asks for the number")
+		await _key(KEY_4)
+		for label: String in ["move()", "turn_right()", "move()", "pick()", "turn_left()"]:
+			await _card(label)
+		match case[0]:
+			"a click under the code":
+				var edit := _screen.code.edit
+				await _click(edit.global_position + Vector2(edit.size.x / 2.0, edit.size.y - 8))
+			"arrow down": await _key(KEY_DOWN)
+			"Enter": await _key(KEY_ENTER)
+		await _card("move()")
+		_t._expect(_code() == block + case[1], "beginner: %s, then move() -> %s" % [case[0], _code().c_escape()])
+		await _click(_screen._fast)
+		await _until(func() -> bool: return not _main._running)
+		_t._expect(_screen.result.visible == case[2], "beginner: %s, solved: %s" % [case[0], case[2]])
+		if case[2]:
+			await _click(_screen.result._again)
+		else:
+			_t._expect(_screen.code.way_out_text() != "", "beginner: after the mistake the way out is still shown")
+		await _empty_editor()
+
+
+## All away for the next try, with keys, as nothing else can.
+func _empty_editor() -> void:
+	await _click(_screen.code.edit.global_position + Vector2(200, 30))
+	await _key(KEY_A, true)
+	await _key(KEY_BACKSPACE)
+	_t._expect(_code() == "", "beginner: an empty editor for the next try")
 
 
 func level_6() -> void:
@@ -218,12 +263,13 @@ func _click(on: Variant) -> void:
 	_clicks += 1
 
 
-func _key(key: Key) -> void:
+func _key(key: Key, ctrl: bool = false) -> void:
 	for down: bool in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = key
 		event.physical_keycode = key
 		event.unicode = key if key >= KEY_0 and key <= KEY_9 else 0
+		event.ctrl_pressed = ctrl
 		event.pressed = down
 		_t.root.push_input(event, true)
 	_keys += 1

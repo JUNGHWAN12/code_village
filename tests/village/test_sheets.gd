@@ -57,6 +57,7 @@ func run(t: SceneTree) -> void:
 	await test_empty_block(t)
 	await test_intro_pauses_behind_sheets(t)
 	await test_intro_held_space(t)
+	await test_way_out(t)
 	await _close()
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "sheets: the test folder is gone")
@@ -110,7 +111,7 @@ func _until_done(t: SceneTree) -> void:
 
 ## One press and release. `twice`: the second one of a double-click.
 func _click(t: SceneTree, on: Variant, twice: bool = false) -> void:
-	var at: Vector2 = on.get_global_rect().get_center() if on is Control else on
+	var at: Vector2 = on.get_global_rect().get_center() if on is Control else (on.get_center() if on is Rect2 else on)
 	for down: bool in [true, false]:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
@@ -296,7 +297,7 @@ func _click_and_type(t: SceneTree, on: Variant, what: String) -> void:
 	_screen.code.text = "move()"
 	_click(t, on)
 	await t.process_frame
-	t._expect(_edit.has_focus(), "sheets: after a click on %s the code has the focus" % what)
+	t._expect(_edit.has_focus(), "sheets: after a click on %s the code has the focus, not %s" % [what, _focus(t)])
 	_press(t, KEY_X)
 	_press(t, KEY_M)
 	t._expect(_screen.code.text == "move()xm", "sheets: and gets the letters -> %s" % _screen.code.text)
@@ -786,3 +787,50 @@ func test_intro_held_space(t: SceneTree) -> void:
 	var before: String = _screen.code.text
 	_press(t, KEY_SPACE)
 	t._expect(_screen.code.text.length() == before.length() + 1, "i3: fresh Space after release types a blank -> %s" % [_screen.code.text])
+
+
+## The click under the program, the number and the condition, followed at once by everything the game can do.
+func test_way_out(t: SceneTree) -> void:
+	var start := "repeat 3:\n    move()"
+	for what: String in ["click", "number", "condition"]:
+		var made: String = {"click": start + "\n", "number": start + "\n    repeat 3:\n        ", "condition": start + "\n    if on_apple():\n        "}[what]
+		for after: String in ["run", "step", "reset", "level", "undo"]:
+			await _start(t, "way", STEP_6, start)
+			_edit.grab_focus()
+			match what:
+				"click": _click(t, _screen.code.way_out_rect())
+				"number": _click(t, _command("repeat N:"))
+				"condition": _click(t, _command("on_apple()"))
+			t._expect(_screen.code.text == made, "sheets: %s -> %s" % [what, [_screen.code.text]])
+			var wanted := made
+			match after:
+				"run":
+					_click(t, _screen._fast)
+					await _until_done(t)
+				"step":
+					_press(t, KEY_F6)
+					await t.process_frame
+					t._expect(not _main._running or _screen.code.way_out_text() == "", "sheets: no way out while it runs")
+					_press(t, KEY_ESCAPE)
+					await _until_done(t)
+				"reset": _click(t, _screen._reset)
+				"level":
+					_main.open_level(STEP_4)
+					t._expect(_screen.code.text == Levels.ALL[STEP_4]["starter"] and _screen.code.log_text().begins_with("코드를 적고"), "sheets: another level begins with its own words")
+					_main.open_level(STEP_6)
+				"undo":
+					_press(t, KEY_Z, true)
+					wanted = start
+			await t.process_frame
+			t._expect(_screen.code.text == wanted, "sheets: %s, then %s: the code is right -> %s" % [what, after, [_screen.code.text]])
+			if after in ["run", "level"]:
+				t._expect(_saved("way", STEP_6) == wanted, "sheets: and saved without the help")
+			await _close()
+			_wipe(ROOT.path_join("way"))
+
+
+func _command(label: String) -> Button:
+	for button: Button in _screen.cards._cards:
+		if button.text == label:
+			return button
+	return null

@@ -5,6 +5,8 @@ extends Control
 ## snippet selected (the "slot"), which the next card or the player's typing fills. A card that continues a
 ## value (see _continues) goes behind the slot, or behind what a card has just filled it with. Undo back to a
 ## state with a waiting slot brings the slot back.
+## Under a program that ends in a block stands a line of help, drawn and not part of the text: a click there
+## leads out of the block (see way_out_text()).
 
 ## The player (or insert()) changed the code. Not for a text the game puts in.
 signal code_changed
@@ -38,6 +40,18 @@ const LOG_COLORS: Dictionary = {
 	"info": Color("#D3DCEF"), "value": Color("#E8EEFB"), "true": Color("#A6FFE9"), "false": Color("#FFAE9B"),
 	"warn": Color("#FFD27A"), "error": Color("#FFAE9B"), "ok": Color("#A6FFE9"),
 }
+## Under a program that ends in a block, by the first word of the outermost one.
+const WAY_OUT := "여기를 누르면 %s 밖에 써요"
+const BLOCK_NAMES: Dictionary = {
+	"repeat": "반복", "for": "반복", "while": "반복", "if": "조건", "elif": "조건", "else": "조건", "def": "함수",
+	"class": "묶음", "try": "묶음", "except": "묶음", "finally": "묶음",
+}
+const HELP_SIZE := 17
+const NOTE_NUMBER := "몇 번 할지 숫자를 적어요."
+const NOTE_VALUE := "값은 = 뒤나 괄호 안에 넣어요."
+const NOTE_NOT := "not은 조건 앞에 넣어요."
+## Keywords that end a value or a statement; behind any other one a value belongs.
+const END_WORDS: PackedStringArray = ["True", "False", "None", "pass", "break", "continue"]
 ## Kinds of log entries that may take three lines.
 const LONG_KINDS: PackedStringArray = ["warn", "error", "ok"]
 
@@ -58,6 +72,7 @@ var text: String:
 		edit.cancel_code_completion()
 		edit.text = value
 		edit.clear_undo_history()
+		_end_note()
 		_replayed = false
 		_waits.clear()
 		_slot = {}
@@ -90,6 +105,8 @@ var _error_line: int = -1
 var _result: Variant = null  # true or false at the end of the running line
 var _log_height: float = LOG
 var _log_kind: String = ""
+var _entry: Array = ["", "info"]  # the newest entry of the log and its kind
+var _note_version: int = -1  # of the text while a note stands in place of the entry, -1 = none does
 var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the part that waits for a card
 ## {"line", "column"} behind what has just filled a slot and {"caret"} where that card left it. Empty after
 ## anything else.
@@ -116,6 +133,7 @@ func _init() -> void:
 	add_child(edit)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_result)
+	_marks.draw.connect(_draw_way_out)
 	add_child(_marks)
 	for label: Label in [_log, _log_end]:
 		label.add_theme_font_override("font", Paper.font("code"))
@@ -233,6 +251,8 @@ func set_folded(folded: bool) -> void:
 ## filled, and "not" goes in front of a condition (over any other slot it does nothing). A card with lines of
 ## its own leaves the slot as it is and goes into the body; "else:" and "elif" go behind the block of their
 ## "if". One press is one step of undo.
+## A value has no place behind a line that is complete: nothing goes in, and the last line of the panel says so.
+## A condition there can only be meant as the "if" of a new block.
 func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	if not edit.editable:
 		return
@@ -250,6 +270,13 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	if waiting and snippet == "not " and not _can_negate():
 		edit.grab_focus()
 		return
+	if inline and not waiting and not continues and _line_is_complete():
+		if not _is_condition(snippet):
+			_show_note(NOTE_NOT if snippet == "not " else NOTE_VALUE, "warn")
+			edit.grab_focus()
+			return
+		snippet = "if %s:\n    " % snippet
+		inline = false
 	var first := -1  # the first line the card wrote in
 	_inserting = true
 	edit.begin_complex_operation()
@@ -281,6 +308,8 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	_quiet_version = edit.get_version()
 	if slot_text() != "":
 		_waits.append({"code": edit.text, "slot": _slot.duplicate()})
+		if slot_text().is_valid_int():
+			_show_note(NOTE_NUMBER, "info")
 	edit.grab_focus()
 	if first >= 0:
 		_flash_line = first
@@ -528,6 +557,28 @@ func _negate_slot() -> int:
 	return line
 
 
+## True when nothing can follow the code in front of the caret but an operator: "move()", "n = 1". Not in a text or
+## a comment, nor over a selection, which gives way.
+func _line_is_complete() -> bool:
+	if edit.has_selection():
+		return false
+	var before := edit.get_line(edit.get_caret_line()).substr(0, edit.get_caret_column())
+	var code := before.strip_edges()
+	if code.is_empty() or not _in_code(before):
+		return false
+	var found := _word_re.search(code)
+	if found != null:
+		var word := found.get_string(1)
+		return not word in CodeInterpreter.KEYWORDS or word in END_WORDS
+	var last := code[-1]
+	return last in [")", "]", "}", "\"", "'"] or last.is_valid_int() or last.unicode_at(0) > 127
+
+
+## "on_apple()", also of one robot: "r.on_apple()".
+static func _is_condition(snippet: String) -> bool:
+	return snippet.ends_with("()") and snippet.trim_suffix("()").get_slice(".", snippet.count(".")) in CodeInterpreter.CONDITIONS
+
+
 ## A snippet that goes on from a value (" // ", ".items()", "[::-1]") rather than being one.
 static func _continues(snippet: String) -> bool:
 	return snippet.begins_with(" ") or snippet.begins_with(".") or snippet == "[::-1]"
@@ -599,6 +650,10 @@ func _on_caret_changed() -> void:
 ## the ":" of a block, where a typed value leaves the caret, goes there too instead of splitting the line.
 func _on_edit_input(event: InputEvent) -> void:
 	_settle_replay()
+	if _leads_out(event):
+		_go_outside()
+		edit.accept_event()
+		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
@@ -634,6 +689,112 @@ func completing() -> bool:
 ## Whole lines that can be seen at once.
 func visible_lines() -> int:
 	return int((edit.size.y - TOP) / LINE)
+
+
+# --- The way out of a block -----------------------------------------------------
+
+
+## The help under the program, "" while there is none.
+func way_out_text() -> String:
+	var block := _last_block()
+	if block == "" or not _way_out_is_open() or _is_outside(edit.get_caret_line()) or not _way_out_band().has_area():
+		return ""
+	return WAY_OUT % block
+
+
+## Where it stands, in global coordinates; no area without one.
+func way_out_rect() -> Rect2:
+	var words := way_out_text()
+	if words == "":
+		return Rect2()
+	var left := edit.get_total_gutter_width() + edit.get_theme_stylebox("normal").content_margin_left
+	var wide := Paper.font("code").get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, HELP_SIZE).x
+	return Rect2(global_position + Vector2(left, _way_out_band().position.y), Vector2(wide, LINE))
+
+
+## The name of the outermost block in which the program ends, "" when it ends in none.
+func _last_block() -> String:
+	var last := _last_line()
+	var header := last
+	while header > 0 and (edit.get_line(header).strip_edges().is_empty() or _indent_of(edit.get_line(header)) != ""
+			or (header < last and edit.get_line(header).begins_with("#"))):
+		header -= 1
+	if header < 0 or (header == last and not _opens_block(edit.get_line(last))):
+		return ""
+	return BLOCK_NAMES.get(_first_word(edit.get_line(header)), "")
+
+
+## The last line with something on it, -1 = none.
+func _last_line() -> int:
+	var line := edit.get_line_count() - 1
+	while line >= 0 and edit.get_line(line).strip_edges().is_empty():
+		line -= 1
+	return line
+
+
+## The first empty line without indentation under the program; one more than there are when it is still to be made.
+func _free_line() -> int:
+	var line := _last_line() + 1
+	while line < edit.get_line_count() and edit.get_line(line) != "":
+		line += 1
+	return line
+
+
+func _is_outside(line: int) -> bool:
+	return line > _last_line() and edit.get_line(line) == ""
+
+
+## Not in a run; a waiting part and the completion list keep their clicks and keys.
+func _way_out_is_open() -> bool:
+	return edit.editable and slot_text() == "" and not completing()
+
+
+## The place of the free line, no area where it cannot be seen as a whole.
+func _way_out_band() -> Rect2:
+	var top := TOP + (_free_line() - edit.scroll_vertical) * LINE
+	return Rect2(0, top, size.x, LINE) if top > TOP - 0.5 and top + LINE < edit.size.y + 0.5 else Rect2()
+
+
+## A click under the last line, or the arrow down on it.
+func _leads_out(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT or event.shift_pressed or event.alt_pressed:
+			return false
+		var line: float = edit.scroll_vertical + (event.position.y - TOP) / LINE
+		return line >= edit.get_line_count() and _way_out_is_open() and _last_block() != ""
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.keycode != KEY_DOWN or key.get_modifiers_mask() != 0:
+		return false
+	var at := edit.get_caret_line()
+	return at == edit.get_line_count() - 1 and not _is_outside(at) and _way_out_is_open() and _last_block() != ""
+
+
+## The caret to the free line. A new one is a step of undo of its own, which also puts the caret back.
+func _go_outside() -> void:
+	if edit.has_ime_text():
+		edit.apply_ime()
+	edit.remove_secondary_carets()
+	edit.deselect()
+	var line := _free_line()
+	if line >= edit.get_line_count():
+		edit.begin_complex_operation()
+		edit.set_caret_line(line - 1)
+		edit.set_caret_column(edit.get_line(line - 1).length())
+		edit.insert_text_at_caret("\n")
+		edit.end_complex_operation()
+	edit.set_caret_line(line)
+	edit.set_caret_column(0)
+	edit.grab_focus()
+
+
+func _draw_way_out() -> void:
+	var words := way_out_text()
+	if words == "":
+		return
+	var at := way_out_rect()
+	var font := Paper.font("code")
+	var foot := at.get_center().y + (font.get_ascent(HELP_SIZE) - font.get_descent(HELP_SIZE)) / 2.0
+	_marks.draw_string(font, Vector2(at.position.x, foot) - global_position, words, HORIZONTAL_ALIGNMENT_LEFT, -1, HELP_SIZE, COMMENT)
 
 
 # --- Marks ----------------------------------------------------------------------
@@ -705,6 +866,24 @@ func _show_line(line: int) -> void:
 
 ## The newest entry: one line, a message about the code up to three. `kind` is one of LOG_COLORS.
 func show_log(entry: String, kind: String) -> void:
+	_entry = [entry, kind]
+	_note_version = -1
+	_write_log(entry, kind)
+
+
+## A word about the last press of a card, in place of the newest entry until the text changes. Not part of the log.
+func _show_note(words: String, kind: String) -> void:
+	_note_version = edit.get_version()
+	_write_log(words, kind)
+
+
+func _end_note() -> void:
+	if _note_version >= 0:
+		_note_version = -1
+		_write_log(_entry[0], _entry[1])
+
+
+func _write_log(entry: String, kind: String) -> void:
 	_log_kind = kind
 	entry = entry.replace("\n", " ").replace("\t", " ")
 	_log.tooltip_text = _tip(entry) if entry.length() > 60 else ""
@@ -839,6 +1018,8 @@ func _on_text_changed() -> void:
 	if _error_line >= 0:
 		_error_line = -1
 		_paint_marks()
+	if edit.get_version() != _note_version:  # else it is the change that the note is about
+		_end_note()
 	code_changed.emit()
 	_settle_replay()
 	if edit.get_version() == _quiet_version:
