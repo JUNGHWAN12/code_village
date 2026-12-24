@@ -644,11 +644,11 @@ func test_marker(t: SceneTree) -> void:
 	await t.process_frame  # the timer would count the time of the check before
 	var drawn: Array = []
 	var note := func() -> void: drawn.append(values.marked())
-	values.draw.connect(note)
+	values._view.draw.connect(note)
 	values.show_values(_state({"n": 1, "item": "corn"}))
 	await t.create_timer(ValueStrip.MARK_SECONDS + 0.1).timeout
 	await t.process_frame
-	values.draw.disconnect(note)
+	values._view.draw.disconnect(note)
 	t._expect(values.marked().is_empty(), "%s: gone after a while" % MARK)
 	t._expect(drawn.size() > 1 and drawn[-1].is_empty(), "%s: drawn once more without it %s" % [MARK, drawn.slice(-1)])
 	values.show_values(_state({"n": 2, "item": "corn"}))

@@ -1,7 +1,6 @@
 extends RefCounted
 ## The dev flags --sheet and --measure (the older ones are tested in test_game.gd). Saves nothing.
 
-const MAIN := preload("res://scripts/main.gd")
 const ROOT := "user://test_dev"
 
 
@@ -13,11 +12,11 @@ func run(t: SceneTree) -> void:
 
 
 func test_levels(t: SceneTree) -> void:
-	t._expect(MAIN.dev_levels("3,6,24") == ([2, 5, 23] as Array[int]), "dev: numbers become indexes")
-	t._expect(MAIN.dev_levels("17, 45") == ([32, 39] as Array[int]), "dev: also where they are not one apart")
-	t._expect(MAIN.dev_levels("all") == Array(Levels.order(), TYPE_INT, "", null), "dev: all levels in play order")
-	t._expect(MAIN.dev_levels("99,a").is_empty(), "dev: no level for a wrong number or a word")
-	t._expect(MAIN.dev_levels("0,-1,,").is_empty(), "dev: nor below the first one")
+	t._expect(DevTools.levels("3,6,24") == ([2, 5, 23] as Array[int]), "dev: numbers become indexes")
+	t._expect(DevTools.levels("17, 45") == ([32, 39] as Array[int]), "dev: also where they are not one apart")
+	t._expect(DevTools.levels("all") == Array(Levels.order(), TYPE_INT, "", null), "dev: all levels in play order")
+	t._expect(DevTools.levels("99,a").is_empty(), "dev: no level for a wrong number or a word")
+	t._expect(DevTools.levels("0,-1,,").is_empty(), "dev: nor below the first one")
 
 
 func test_measure(t: SceneTree) -> void:

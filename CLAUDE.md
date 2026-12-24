@@ -7,17 +7,21 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 
 ## Layout
 - `scenes/main.tscn`: only the root `Main`; `scripts/main.gd` makes the rest.
-- `scripts/main.gd`: opens levels, runs and judges the code, interpreter host, dev flags. It draws nothing and
+- `scripts/main.gd`: opens levels, runs and judges the code, interpreter host. It draws nothing and
   touches no save file. `progress` can be set before the node enters the tree (tests do).
+- `scripts/dev_tools.gd` (`DevTools`): all dev flags (`--level`, `--shot`, `--sheet`, `--measure`, ...). `main.gd`
+  only makes one and calls `run()`; it drives the game node, private members included.
 - `scripts/progress.gd` (`Progress`): stars, code, locks and settings on the disk, one file per student.
 - `scripts/command_cards.gd` (`CommandCards`): the palette of commands (`PALETTE`), which cards a level shows, rows.
 - `scripts/ui/`: `level_screen.gd` places everything on the level screen and collects its signals. Its parts:
   `code_panel.gd` (editor, line marks, completion, last log line), `card_panel.gd` (command cards),
-  `request_panel.gd` (the villager's words), `value_strip.gd` (what the robot remembers, the log). `level_list.gd` is
+  `request_panel.gd` (the villager's words), `value_strip.gd` (title, buttons and log around the values).
+  `value_view.gd` (`ValueView`) fits and draws what the robot remembers, in any width. `level_list.gd` is
   the list behind [지도]. `paper.gd` has colors, fonts, theme, pencil lines and `rich()` (text with code and marker);
   `paper_button.gd` and `paper_sheet.gd` are shared pieces.
 - `scripts/stage/`: `stage.gd` shows a `GridWorld` as a village and changes nothing in it. `stage_layout.gd` works out
-  where everything stands (no drawing), `lawn.gd` paints the ground once per map, `robot_view.gd` and
+  where everything stands (no drawing), `board_parts.gd` (`BoardParts`) has what is drawn on the lawn (things
+  standing up, path boards, goal rings, wheel tracks), `lawn.gd` paints the ground once per map, `robot_view.gd` and
   `villager_view.gd` are the figures, `sprites.gd` reads `assets/sprites.json`.
 - `scripts/chapter_menu.gd` and `ui/theme.tres` belong to the old look. The game does not use them; they stay until
   the chapter map replaces them (stage 3).
@@ -140,7 +144,7 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 - Re-import after adding assets or `class_name` scripts: `godot --headless --path . --import`
 - Screenshot / smoke run: `godot --path . -- --level=5 --solve --shot=<abs path>.png`
   Other flags: `--map=K` (hidden variant), `--code=<src with \n>`, `--fast`, `--step=N` (step mode, N presses),
-  `--hint=N`, `--menu` (level list), `--complete=W` (completion list), `--wait=S`, `--locks`; see the end of `main.gd`.
+  `--hint=N`, `--menu` (level list), `--complete=W` (completion list), `--wait=S`, `--locks`; see the top of `scripts/dev_tools.gd`.
   `--level` takes the number players see and opens every level. The window opens maximized, so the picture has the size
   of the screen. Any dev flag turns off saving.
   `--sheet=3,6,24` (or `all`) saves pictures of every map and of the solved level to `build/sheet/`. `--level=24 --measure=10`

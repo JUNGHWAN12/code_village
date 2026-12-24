@@ -42,7 +42,7 @@ func _open(stage: Stage, number: int, map: int = 1) -> void:
 ## {"apple": 2, ...}: the pictures of things to pick up.
 func _shown(stage: Stage) -> Dictionary:
 	var kinds := {}
-	for toy: Stage.Toy in stage._items.values():
+	for toy: BoardParts.Toy in stage._items.values():
 		kinds[toy.picture] = kinds.get(toy.picture, 0) + 1
 	return kinds
 
@@ -63,7 +63,7 @@ func test_items(t: SceneTree, stage: Stage) -> void:
 	t._expect(_shown(stage) == {"apple": 2, "carrot": 2, "corn": 2}, "stage: level 24 has six things -> %s" % _shown(stage))
 	var at := Vector2i(2, 1)
 	t._expect(_world.apples.has(at), "stage: there is something at (2, 1)")
-	var toy: Stage.Toy = stage._items[at]
+	var toy: BoardParts.Toy = stage._items[at]
 	var there := toy.position
 	t._expect(there == StageLayout.point(stage.plan, at), "stage: a thing lies in the middle of its board")
 	stage.collect(at)
@@ -98,12 +98,12 @@ func test_items(t: SceneTree, stage: Stage) -> void:
 
 func test_goal(t: SceneTree, stage: Stage) -> void:
 	_open(stage, 24)
-	var flags := stage._things.get_children().filter(func(n: Node) -> bool: return n is Stage.Toy and n.picture == "flag")
+	var flags := stage._things.get_children().filter(func(n: Node) -> bool: return n is BoardParts.Toy and n.picture == "flag")
 	t._expect(flags.size() == 1 and flags[0].position == StageLayout.point(stage.plan, _world.goal), "stage: a flag on the goal")
 	t._expect(stage._ring.goals == _world.goals, "stage: a ring on the goal")
 
 	# A robot in the middle of the ring would hide the flag.
-	var flag: Stage.Toy = flags[0]
+	var flag: BoardParts.Toy = flags[0]
 	var robot := stage.robot(0)
 	var goal := Vector2(_world.goal)
 	robot.place(goal + Vector2.LEFT, 1)
@@ -152,7 +152,7 @@ func test_trail(t: SceneTree, stage: Stage) -> void:
 	for path: Array in [[Vector2i.RIGHT, Vector2i.RIGHT], [Vector2i.RIGHT, Vector2i.UP], [Vector2i.UP, Vector2i.LEFT],
 			[Vector2i.DOWN, Vector2i.UP], [Vector2i.ZERO, Vector2i.DOWN]]:
 		var far := 0.0
-		var dots: PackedVector2Array = Stage.Tracks.dots(path[0], path[1])
+		var dots: PackedVector2Array = BoardParts.Tracks.dots(path[0], path[1])
 		for dot in dots:
 			far = maxf(far, maxf(absf(dot.x), absf(dot.y)))
 		t._expect(dots.size() >= 8 and far < 0.45, "stage: tracks %s stay on the board -> %.2f, %d dots" % [path, far, dots.size()])
@@ -247,7 +247,7 @@ func test_follow(t: SceneTree, stage: Stage) -> void:
 func test_new_area(t: SceneTree, stage: Stage) -> void:
 	_open(stage, 24)
 	stage.collect(Vector2i(2, 1))
-	var in_air: Stage.Toy = stage._flying.get_child(-1)
+	var in_air: BoardParts.Toy = stage._flying.get_child(-1)
 	stage.trail(Vector2i(1, 1), Vector2i(2, 1))
 	stage.robot(0).place(Vector2(2, 1), 1)
 	var painted := stage._lawn.paint_count

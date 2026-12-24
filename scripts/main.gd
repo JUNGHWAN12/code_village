@@ -15,7 +15,6 @@ const BASE_STEP_TIME: float = 0.5
 const REPLAY_PAUSE: float = 1.2
 const AUTOSAVE_SECONDS: float = 3.0  # after the last letter
 const RETRY_SECONDS: Array[float] = [3.0, 6.0, 12.0, 24.0]  # before each new try to write, then the last one again
-const DEV_SHEET_FOLDER := "res://build/sheet"
 ## Typed alone in the editor and run: opens every level, or turns the locks back on.
 const TEST_COMMANDS: Dictionary = {"#unlock": true, "#lock": false}
 
@@ -26,6 +25,7 @@ var screen := LevelScreen.new()
 var _level_index: int = -1
 var _map_index: int = 0  # 0 = the level's main map, 1+ = hidden variants (Levels.maps)
 var _dev_args: Dictionary = {}  # command-line dev automation; when set, progress is never saved
+var _dev: DevTools  # kept while it runs
 var _world := GridWorld.new()
 var _interp := CodeInterpreter.new()
 var _list := LevelList.new()
@@ -66,7 +66,7 @@ func _ready() -> void:
 	get_window().title = WINDOW_TITLE
 	get_window().min_size = SMALLEST_WINDOW
 	if progress == null:
-		_read_dev_args()
+		_dev_args = DevTools.read_args()
 		progress = Progress.new(SAVE_FOLDER, not _dev_args.is_empty())
 		progress.open_all = not _dev_args.is_empty() and not _dev_args.has("locks")
 	progress.always_open = REVIEW_LEVELS
@@ -79,7 +79,9 @@ func _ready() -> void:
 	screen.set_muted(_sfx.muted)
 	_open_review_student()
 	_load_level(progress.last_level() if progress.last_level() in REVIEW_LEVELS else REVIEW_LEVELS[0])
-	_run_dev_automation()
+	if not _dev_args.is_empty():
+		_dev = DevTools.new(self, _dev_args)
+		_dev.run()
 
 
 func _connect_screen() -> void:
@@ -858,158 +860,3 @@ func _on_escape() -> bool:
 
 func _log(text: String, kind: String = "info") -> void:
 	screen.log_line(text, kind)
-
-
-# --- Dev automation (command line, for screenshots and smoke tests) -------
-# Usage: godot --path . -- --level=3 --solve --shot=<abs path>.png
-#   --level=N   open level N (the number players see; also levels that are not in the review build)
-#   --map=K     show map K of the level (0 = main, 1+ = hidden variant)
-#   --code=S    load code S (use \n for new lines) instead of the reference solution
-#   --solve     load the reference solution (or --code) and run it at high speed
-#   --step=N    instead of --solve: run in step mode and press "한 단계" N times
-#   --hint=N    press the hint button N times
-#   --fast      with --solve: run without animations
-#   --menu      open the list of levels   --locks  keep level locks (normally all open in dev runs)
-#   --complete=W  type W in an empty editor and open the completion list
-#   --wait=S    wait S seconds before the screenshot
-#   --shot=P    save a screenshot to P after the run (or after load) and quit
-#   --sheet=3,6,24  save pictures of these levels (or "all") to build/sheet/ and quit: every map as it opens,
-#               the solution after its run, and the last level in two smaller windows
-#   --measure=S run the solution of --level again and again for S seconds in full screen, print the speed and quit
-# Any of these flags turns off saving, so no file of a player is ever touched.
-
-func _read_dev_args() -> void:
-	for arg in OS.get_cmdline_user_args():
-		var parts := arg.trim_prefix("--").split("=", true, 1)
-		_dev_args[parts[0]] = parts[1] if parts.size() > 1 else ""
-
-
-func _run_dev_automation() -> void:
-	var args := _dev_args
-	if args.is_empty():
-		return
-	var order := Levels.order()
-	var index: int = order[clampi(int(args["level"]) - 1, 0, order.size() - 1)] if args.has("level") else _level_index
-	if args.has("sheet"):
-		var wanted := dev_levels(args["sheet"])
-		if not OS.has_feature("editor"):
-			print("DEV sheet: only with the project, not in the exported game")
-		elif wanted.is_empty():
-			print("DEV sheet: no such level: \"%s\"" % args["sheet"])
-		else:
-			await _dev_sheet(wanted)
-		get_tree().quit()
-		return
-	if args.has("measure"):
-		await _dev_measure(index, float(args["measure"]))
-		get_tree().quit()
-		return
-	if args.has("level"):
-		_load_level(index)
-	if args.has("map"):
-		_show_map(clampi(int(args["map"]), 0, Levels.maps(Levels.ALL[_level_index]).size() - 1))
-	if args.has("code"):
-		screen.code.text = String(args["code"]).replace("\\n", "\n")
-	elif args.has("solve") or args.has("step"):
-		screen.code.text = Levels.ALL[_level_index]["solution"]
-	_count_lines()
-	await get_tree().create_timer(0.6).timeout
-	if args.has("step"):
-		start_run(true)
-		for i in int(args["step"]) - 1:
-			await get_tree().create_timer(0.5).timeout
-			_on_step_pressed()
-		await get_tree().create_timer(0.8).timeout
-	elif args.has("solve"):
-		screen.speed = LevelScreen.FASTEST
-		await start_run(false, args.has("fast"))
-		await get_tree().create_timer(1.5).timeout
-		print("DEV solved=%s apples=%d/%d map=%d" % [_world.is_solved(), _world.collected, _world.apple_total, _map_index])
-	for i in int(args.get("hint", "0")):
-		_on_hint_pressed()
-	if args.has("complete"):
-		screen.code.text = String(args["complete"]).replace("\\n", "\n")
-		screen.code.edit.grab_focus()
-		screen.code.edit.request_code_completion()
-	if args.has("menu"):
-		_on_list_pressed()
-	if args.has("wait"):
-		await get_tree().create_timer(float(args["wait"])).timeout
-	if args.has("shot"):
-		await _dev_shot(String(args["shot"]))
-		get_tree().quit()
-
-
-## "3,6,24", the numbers players see, or "all" -> indexes of Levels.ALL. What is not a level is left out.
-static func dev_levels(text: String) -> Array[int]:
-	var order := Levels.order()
-	var out: Array[int] = []
-	if text == "all":
-		out.assign(order)
-		return out
-	for part in text.split(","):
-		var number := part.to_int() if part.strip_edges().is_valid_int() else 0
-		if number >= 1 and number <= order.size():
-			out.append(order[number - 1])
-	return out
-
-
-func _dev_shot(path: String) -> void:
-	await RenderingServer.frame_post_draw
-	var error := get_viewport().get_texture().get_image().save_png(path)
-	print("DEV screenshot %s: %s" % ["saved" if error == OK else "NOT saved", ProjectSettings.globalize_path(path)])
-
-
-func _dev_sheet(levels: Array[int]) -> void:
-	DirAccess.make_dir_recursive_absolute(DEV_SHEET_FOLDER)
-	_sfx.muted = true
-	get_window().mode = Window.MODE_WINDOWED
-	get_window().size = Vector2i(LevelScreen.BASE)
-	var start := ""
-	for index in levels:
-		start = DEV_SHEET_FOLDER.path_join("level_%02d_" % Levels.number(index))
-		_load_level(index)
-		for map in Levels.maps(Levels.ALL[index]).size():
-			_show_map(map)
-			await get_tree().create_timer(0.6).timeout
-			await _dev_shot(start + "map%d.png" % (map + 1))
-		_show_map(0)
-		screen.code.text = Levels.ALL[index]["solution"]
-		screen.speed = LevelScreen.FASTEST
-		await start_run(false)
-		screen.speed = 1.0
-		await get_tree().create_timer(0.6).timeout
-		await _dev_shot(start + "done.png")
-	screen.request.back_to_request()  # longer than the words after a run
-	for size_: Vector2i in [SMALLEST_WINDOW, Vector2i(1280, 1024)]:
-		get_window().size = size_
-		await get_tree().create_timer(0.6).timeout
-		await _dev_shot(start + "%dx%d.png" % [size_.x, size_.y])
-
-
-## Frame times from one drawn frame to the next, the start of every run and the celebration included.
-func _dev_measure(index: int, seconds: float) -> void:
-	_sfx.muted = true
-	get_window().mode = Window.MODE_FULLSCREEN
-	await get_tree().create_timer(1.0).timeout
-	var begin := Time.get_ticks_usec()
-	_load_level(index)
-	for i in 2:  # the next frame begins when this one, with the new lawn, has been drawn
-		await get_tree().process_frame
-	var open := (Time.get_ticks_usec() - begin) / 1000.0
-	await get_tree().create_timer(0.5).timeout
-	screen.code.text = Levels.ALL[index]["solution"]
-	await get_tree().process_frame
-	var frames := 0
-	var worst := 0.0
-	begin = Time.get_ticks_usec()
-	var last := begin
-	while last - begin < seconds * 1000000.0:
-		if not _running and not _replay_pending:
-			start_run(false)
-		await get_tree().process_frame
-		var now := Time.get_ticks_usec()
-		worst = maxf(worst, (now - last) / 1000.0)
-		last = now
-		frames += 1
-	print("DEV fps avg=%.1f worst=%.1fms open=%.0fms window=%s" % [frames * 1000000.0 / (last - begin), worst, open, get_window().size])
