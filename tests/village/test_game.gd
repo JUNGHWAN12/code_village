@@ -35,6 +35,7 @@ func run(t: SceneTree) -> void:
 	await test_faces_in_a_fast_run(t)
 	await test_keys(t)
 	await test_run_keys_in_the_code(t)
+	await test_cards_after_a_run(t)
 	await test_esc_in_the_code(t)
 	await test_test_commands(t)
 	await test_pressed_twice(t)
@@ -378,6 +379,40 @@ func test_run_keys_in_the_code(t: SceneTree) -> void:
 	_main.screen.code.text = "move("
 	_press(t, KEY_ENTER, true)
 	t._expect(_main.screen.code._error_line == 0 and _main.screen.code.text == "move(", "game: also when the code has a mistake")
+
+
+## A run ends a waiting part: the next card goes to the body, not behind the condition.
+func test_cards_after_a_run(t: SceneTree) -> void:
+	await _start(t, "slotrun")
+	await _open(t, STEP_3, "")
+	var code: CodePanel = _main.screen.code
+	# [name, code before the card "if"]
+	for case: Array in [["a run that starts", "move()\n    move()"], ["a parse error", "move()"]]:
+		for card: Array in [["on_apple()", true], ["pick()", false]]:
+			code.text = case[1]
+			code.edit.set_caret_line(0)
+			code.edit.set_caret_column(6)
+			_main.screen.cards.picked.emit("if is_blocked():\n    ", false, "is_blocked()")
+			await t.process_frame
+			var lines := code.text.split("\n")
+			code.edit.grab_focus()
+			_press(t, KEY_F5)
+			t._expect(_main._running == (case[0] == "a run that starts"), "game: %s" % case[0])
+			await _until_done(t)
+			t._expect(code.slot_text() == "", "game: no part waits after %s" % case[0])
+			_main.screen.cards.picked.emit(card[0], card[1], "")
+			lines[2] = "    " + card[0]
+			t._expect(code.text == "\n".join(lines), "game: after %s, %s -> %s" % [case[0], card[0], [code.text]])
+		# The same words selected by hand are not a waiting part.
+		code.text = case[1]
+		code.edit.set_caret_line(0)
+		code.edit.set_caret_column(6)
+		_main.screen.cards.picked.emit("if is_blocked():\n    ", false, "is_blocked()")
+		code.edit.grab_focus()
+		_press(t, KEY_F5)
+		await _until_done(t)
+		code.edit.select(1, 3, 1, 15)
+		t._expect(code.slot_text() == "", "game: nor when the words are selected after %s" % case[0])
 
 
 func test_esc_in_the_code(t: SceneTree) -> void:

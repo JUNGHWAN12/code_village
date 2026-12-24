@@ -55,6 +55,7 @@ var text: String:
 		edit.cancel_code_completion()
 		edit.text = value
 		edit.clear_undo_history()
+		_replayed = false
 		_slot = {}
 		_filled = {}
 		_flash_line = -1
@@ -89,6 +90,7 @@ var _slot: Dictionary = {}  # {"line", "from", "to", "text", "condition"} of the
 ## anything else.
 var _filled: Dictionary = {}
 var _inserting: bool = false  # insert() is changing the text, not the player
+var _replayed: bool = false  # by undo or redo, which bring an old selection back with them
 var _card_version: int = -1  # of the text as the last card left it
 var _flash_line: int = -1
 var _flash_left: float
@@ -222,10 +224,12 @@ func set_folded(folded: bool) -> void:
 ## that is left selected. While a slot waits, a card for the line replaces it and the caret goes on to the
 ## body line. A card that continues a value goes behind it instead, also as the first card after it was
 ## filled, and "not" goes in front of a condition (over any other slot it does nothing). A card with lines of
-## its own leaves the slot as it is and goes into the body. One press is one step of undo.
+## its own leaves the slot as it is and goes into the body; "else:" and "elif" go behind the block of their
+## "if". One press is one step of undo.
 func insert(snippet: String, inline: bool, slot: String = "") -> void:
 	if not edit.editable:
 		return
+	_settle_replay()
 	if edit.has_ime_text():
 		edit.apply_ime()
 	edit.cancel_code_completion()  # its options are for the text of before
@@ -241,7 +245,10 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		if waiting:
 			_go_below(_slot["line"])
 		edit.deselect()
-		first = _insert_lines(snippet, slot)
+		if snippet.begins_with("else:") or snippet.begins_with("elif "):
+			first = _insert_branch(snippet, slot)
+		if first < 0:
+			first = _insert_lines(snippet, slot)
 	elif waiting and continues:
 		first = _slot["line"]
 		_go_on_behind(first, _slot["to"], snippet)
@@ -268,6 +275,16 @@ func insert(snippet: String, inline: bool, slot: String = "") -> void:
 		queue_redraw()
 
 
+## Ends a waiting slot as it is, with the caret on its body line, and any selection: for a run.
+func leave_slot() -> void:
+	_settle_replay()
+	if slot_text() != "":
+		_go_below(_slot["line"])
+	edit.deselect()
+	_slot = {}
+	_filled = {}
+
+
 ## The selected part that waits for a card, "" = none.
 func slot_text() -> String:
 	if _slot.is_empty() or edit.get_caret_count() != 1 or not edit.has_selection():
@@ -290,32 +307,127 @@ func flashed_line() -> int:
 func _insert_lines(snippet: String, slot: String) -> int:
 	var line := edit.get_caret_line()
 	var before := edit.get_line(line)
-	var indent := before.substr(0, before.length() - before.lstrip(" \t").length())
+	var indent := _indent_of(before)
 	if _opens_block(before):
 		_go_into_block(line)
 		line += 1
 		before = edit.get_line(line)
 		indent = before
+	return _put_lines(line, before.strip_edges().is_empty(), indent, snippet, slot)
+
+
+## The snippet at the end of `line`, or on a new line under it with `indent`. Returns where it begins.
+func _put_lines(line: int, on_it: bool, indent: String, snippet: String, slot: String) -> int:
+	edit.set_caret_line(line)
 	edit.set_caret_column(edit.get_line(line).length())
-	if not before.strip_edges().is_empty():
+	if not on_it:
 		edit.insert_text_at_caret("\n" + indent)
 		line += 1
-	edit.insert_text_at_caret(snippet.replace("\n", "\n" + indent))
+	edit.insert_text_at_caret(snippet.replace("    ", _unit()).replace("\n", "\n" + indent))
 	if slot != "":
 		var condition: bool = ["if ", "elif ", "while "].any(func(word: String) -> bool: return snippet.begins_with(word))
 		_select_slot(line, edit.get_line(line).rfind(slot), slot, condition)
 	return line
 
 
+## "else:" or "elif" behind the block of the "if" it belongs to, with its indentation. Returns the line, -1 when
+## there is no such "if" or the caret stands where the card belongs already.
+func _insert_branch(snippet: String, slot: String) -> int:
+	var caret := edit.get_caret_line()
+	var header := _if_above(caret)
+	if header < 0:
+		return -1
+	var indent := _indent_of(edit.get_line(header))
+	# The last line of the block; an "else" also goes behind every "elif".
+	var end := header
+	for i in range(header + 1, edit.get_line_count()):
+		var code := edit.get_line(i).strip_edges()
+		if code.is_empty():
+			continue
+		var own := _indent_of(edit.get_line(i))
+		if own.length() <= indent.length():
+			if code.begins_with("#"):
+				continue
+			if not (snippet.begins_with("else:") and own == indent and _first_word(code) == "elif"):
+				break
+		end = i
+	var line := edit.get_line(caret)
+	if line.strip_edges().is_empty():
+		if caret > end and _indent_of(line) == indent:
+			return -1
+		if _indent_of(line).length() > indent.length():
+			if end == header:
+				end = caret  # the only line of the body stays
+			else:
+				edit.remove_text(caret - 1, edit.get_line(caret - 1).length(), caret, line.length())
+				if caret < end:
+					end -= 1
+	return _put_lines(end, false, indent, snippet, slot)
+
+
+## The nearest "if" or "elif" from `line` upwards that is not indented deeper and has no "else" yet, -1 = none.
+## A line that is indented less ends the blocks deeper than itself.
+func _if_above(line: int) -> int:
+	var limit := _indent_of(edit.get_line(line)).length()
+	var closed := {}  # indentations whose "if" has its "else" below
+	for i in range(line, -1, -1):
+		var code := edit.get_line(i).strip_edges()
+		var own := _indent_of(edit.get_line(i)).length()
+		if code.is_empty() or code.begins_with("#") or own > limit:
+			continue
+		limit = own
+		match _first_word(code):
+			"if":
+				if not closed.erase(own):
+					return i
+			"elif":
+				if not closed.has(own):
+					return i
+			"else":
+				closed[own] = true
+			"for", "while":
+				closed.erase(own)
+	return -1
+
+
+func _first_word(code: String) -> String:
+	var found := _ident_re.search(code)
+	return found.get_string() if found != null and found.get_start() == 0 else ""
+
+
+static func _indent_of(line: String) -> String:
+	return line.substr(0, line.length() - line.lstrip(" \t").length())
+
+
+## One level of indentation as this code has it.
+func _unit() -> String:
+	for i in edit.get_line_count():
+		if edit.get_line(i).begins_with("\t"):
+			return "\t"
+	return " ".repeat(edit.indent_size)
+
+
+## The indentation of the block that `header` opens: that of the body which is there, else one level more.
+func _inner_indent(header: int) -> String:
+	var indent := _indent_of(edit.get_line(header))
+	for i in range(header + 1, edit.get_line_count()):
+		var code := edit.get_line(i).strip_edges()
+		if code.is_empty() or code.begins_with("#"):
+			continue
+		var own := _indent_of(edit.get_line(i))
+		if own.length() > indent.length() and own.begins_with(indent):
+			return own
+		break
+	return indent + _unit()
+
+
 ## The caret to an empty line in the block that `header` opens: the next line if it is one with exactly the
 ## deeper indentation, otherwise a new one.
 func _go_into_block(header: int) -> void:
-	var head := edit.get_line(header)
-	var indent := head.substr(0, head.length() - head.lstrip(" \t").length())
-	indent += "\t" if indent.contains("\t") else " ".repeat(edit.indent_size)
+	var indent := _inner_indent(header)
 	if header + 1 >= edit.get_line_count() or edit.get_line(header + 1) != indent:
 		edit.set_caret_line(header)
-		edit.set_caret_column(head.length())
+		edit.set_caret_column(edit.get_line(header).length())
 		edit.insert_text_at_caret("\n" + indent)
 	edit.set_caret_line(header + 1)
 	edit.set_caret_column(indent.length())
@@ -419,10 +531,21 @@ func _on_lines_edited(from: int, to: int) -> void:
 		return
 	_slot = {}
 	_filled = {}
+	if edit.has_redo():  # true only while undo or redo changes the text
+		_replayed = true
+		_settle_replay.call_deferred()
 	# Lines that come or go at or above the lit one would move the light to another line.
 	if from != to and mini(from, to) <= _flash_line:
 		_flash_line = -1
 		queue_redraw()
+
+
+## Takes away the selection that undo or redo brought back: it looks like a waiting slot and is none, and the
+## next key would write over it. The caret stays behind it. Runs before the next key, card or frame.
+func _settle_replay() -> void:
+	if _replayed:
+		_replayed = false
+		edit.deselect()
 
 
 func _on_caret_changed() -> void:
@@ -435,6 +558,7 @@ func _on_caret_changed() -> void:
 ## Enter and Tab would write over a waiting part: they keep it and go on to the body line. Enter just before
 ## the ":" of a block, where a typed value leaves the caret, goes there too instead of splitting the line.
 func _on_edit_input(event: InputEvent) -> void:
+	_settle_replay()
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
@@ -500,7 +624,10 @@ func mark_error(line: int) -> void:
 	_error_line = line
 	_paint_marks()
 	if line >= 0 and line < edit.get_line_count():
-		edit.set_caret_line(line)
+		# A caret that waits in the empty body of a header with a mistake stays there for the next card.
+		var at := edit.get_caret_line()
+		if not (at == line + 1 and edit.get_line(at).strip_edges().is_empty() and _opens_block(edit.get_line(line))):
+			edit.set_caret_line(line)
 		_show_line(line)
 
 

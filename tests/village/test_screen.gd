@@ -31,6 +31,9 @@ func run(t: SceneTree) -> void:
 	await test_slot_ends(t)
 	await test_slot_continues(t)
 	await test_enter_before_colon(t)
+	await test_undo_selection(t)
+	await test_else_cards(t)
+	await test_tabs(t)
 	await test_card_lines(t)
 	await test_flash(t)
 	await test_marks(t)
@@ -359,12 +362,13 @@ func _card(label: String) -> void:
 
 
 ## A key as the editor gets it from the keyboard.
-func _key(t: SceneTree, keycode: Key, unicode: int = 0, shift: bool = false) -> void:
+func _key(t: SceneTree, keycode: Key, unicode: int = 0, shift: bool = false, ctrl: bool = false) -> void:
 	for down: bool in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = keycode
 		event.unicode = unicode
 		event.shift_pressed = shift
+		event.ctrl_pressed = ctrl
 		event.pressed = down
 		t.root.push_input(event, true)
 
@@ -763,6 +767,150 @@ func test_enter_before_colon(t: SceneTree) -> void:
 	_key(t, KEY_ENTER)
 	await t.process_frame
 	t._expect(code.text.begins_with("repeat \n"), "colon: a selection -> %s" % [code.text])
+
+
+## Undo and redo give back an old selection; it must not pass for a waiting part, nor be written over.
+func test_undo_selection(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	var edit := code.edit
+	# [name, cards or typed text, undos, redos]
+	var ways: Array = [
+		["a filled part", ["if ...:", "on_apple()"], 1, 0], ["a line card over a part", ["if ...:", "pick()"], 1, 0],
+		["a block again", ["if ...:"], 1, 1], ["not", ["if ...:", "not"], 1, 0], ["a typed number", ["repeat N:", "7"], 1, 0],
+	]
+	for way: Array in ways:
+		for keys: bool in [false, true]:
+			for action: String in ["Enter", "Tab", "letter", "inline", "line"]:
+				await _start(t)
+				for step: String in way[1]:
+					if step == "7":
+						await _type(t, step)
+					else:
+						_card(step)
+						await t.process_frame
+				for i in way[2] + way[3]:
+					var redo: bool = i >= way[2]
+					if keys:
+						_key(t, KEY_Z, 0, redo, true)
+					elif redo:
+						edit.redo()
+					else:
+						edit.undo()
+				# No frame in between: a key may come at once.
+				var before := code.text
+				var header := "repeat 3:" if way[1][0] == "repeat N:" else "if is_blocked():"
+				var colon := header.length() - 1
+				match action:
+					"Enter": _key(t, KEY_ENTER)
+					"Tab": _key(t, KEY_TAB)
+					"letter": _key(t, KEY_NONE, "x".unicode_at(0))
+					"inline": _card("at_goal()")
+					"line": _card("pick()")
+				await t.process_frame
+				var expected := before
+				match action:
+					"letter": expected = before.insert(colon, "x")
+					"inline": expected = before.insert(colon, "at_goal()")
+					"line": expected = before + "pick()"
+				var got := code.text
+				if action == "Tab":
+					got = got.replace(" ", "")
+					expected = expected.replace(" ", "")
+				t._expect(before == header + "\n    " and got == expected,
+						"undo: %s (%s), then %s -> %s" % [way[0], "keys" if keys else "call", action, [code.text]])
+	await _start(t)
+	_card("if ...:")
+	_card("on_apple()")
+	edit.undo()
+	await t.process_frame
+	t._expect(not edit.has_selection() and edit.get_caret_line() == 0 and edit.get_caret_column() == 15,
+			"undo: caret behind the part -> %s" % edit.get_caret_column())
+	# What the player selects afterwards stays theirs.
+	edit.select(0, 0, 0, 2)
+	await t.process_frame
+	_key(t, KEY_SHIFT)
+	t._expect(edit.has_selection(), "undo: a later selection stays")
+
+
+## else and elif go to the if they belong to.
+func test_else_cards(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	await _cards_give(t, "", ["if ...:", "on_apple()", "pick()", "else:", "move()"], "if on_apple():\n    pick()\nelse:\n    move()")
+	await _cards_give(t, "", ["repeat N:", "if ...:", "on_apple()", "pick()", "else:", "move()"],
+			"repeat 3:\n    if on_apple():\n        pick()\n    else:\n        move()")
+	await _cards_give(t, "", ["if ...:", "on_apple()", "if ...:", "at_goal()", "pick()", "else:", "move()"],
+			"if on_apple():\n    if at_goal():\n        pick()\n    else:\n        move()")
+	_card("else:")
+	_card("turn_left()")
+	t._expect(code.text == "if on_apple():\n    if at_goal():\n        pick()\n    else:\n        move()\nelse:\n    turn_left()",
+			"else: the outer if -> %s" % [code.text])
+	await _cards_give(t, "", ["if ...:", "on_apple()", "pick()", "elif ...:"], "if on_apple():\n    pick()\nelif is_blocked():\n    ")
+	t._expect(code.slot_text() == "is_blocked()", "else: elif has its part -> %s" % code.slot_text())
+	for label: String in ["at_goal()", "move()", "else:", "turn_left()"]:
+		_card(label)
+	t._expect(code.text == "if on_apple():\n    pick()\nelif at_goal():\n    move()\nelse:\n    turn_left()",
+			"else: after elif -> %s" % [code.text])
+	# An empty line in the body does not stay between.
+	await _cards_give(t, "", ["if ...:", "on_apple()", "pick()"], "if on_apple():\n    pick()")
+	_key(t, KEY_ENTER)
+	await t.process_frame
+	_card("else:")
+	t._expect(code.text == "if on_apple():\n    pick()\nelse:\n    ", "else: after Enter -> %s" % [code.text])
+	code.edit.undo()
+	t._expect(code.text == "if on_apple():\n    pick()\n    ", "else: one step of undo -> %s" % [code.text])
+	# [text, caret line, card, text after]
+	for case: Array in [
+		["if on_apple():\n    pick()\n", 2, "else:", "if on_apple():\n    pick()\nelse:\n    "],
+		["repeat 2:\n    if on_apple():\n        pick()\n    ", 3, "else:",
+				"repeat 2:\n    if on_apple():\n        pick()\n    else:\n        "],
+		["if on_apple():\n    pick()\n    move()", 1, "else:", "if on_apple():\n    pick()\n    move()\nelse:\n    "],
+		["if on_apple():\n    pick()\n    \n    move()", 2, "else:", "if on_apple():\n    pick()\n    move()\nelse:\n    "],
+		["if on_apple():\n    pick()\nmove()", 0, "else:", "if on_apple():\n    pick()\nelse:\n    \nmove()"],
+		["if on_apple():\n    pick()\nelif at_goal():\n    move()", 1, "else:",
+				"if on_apple():\n    pick()\nelif at_goal():\n    move()\nelse:\n    "],
+		["if on_apple():\n    pick()\nelse:\n    move()", 1, "elif ...:",
+				"if on_apple():\n    pick()\nelif is_blocked():\n    \nelse:\n    move()"],
+		# The only line of the body stays.
+		["if on_apple():\n    ", 1, "else:", "if on_apple():\n    \nelse:\n    "],
+		# No if to belong to: as any other card.
+		["move()", 0, "else:", "move()\nelse:\n    "],
+		["repeat 2:\n    if on_apple():\n        pick()\nrepeat 3:\n    move()", 4, "else:",
+				"repeat 2:\n    if on_apple():\n        pick()\nrepeat 3:\n    move()\n    else:\n        "],
+		["if a:\n    x()\nelse:\n    y()", 3, "else:", "if a:\n    x()\nelse:\n    y()\n    else:\n        "],
+	]:
+		await _start(t, case[0])
+		code.edit.set_caret_line(case[1])
+		code.edit.set_caret_column(code.edit.get_line(case[1]).length())
+		_card(case[2])
+		t._expect(code.text == case[3], "else: %s line %d -> %s" % [[case[0]], case[1], [code.text]])
+
+
+## A body that is indented with tabs stays so.
+func test_tabs(t: SceneTree) -> void:
+	_open(8)
+	var code := _screen.code
+	# [text, caret line, cards ("" = Enter before the ":"), text after]
+	for case: Array in [
+		["repeat 2:\n\tmove()", 0, ["pick()"], "repeat 2:\n\tpick()\n\tmove()"],
+		["repeat 2:\n\tmove()", 0, [""], "repeat 2:\n\t\n\tmove()"],
+		["repeat 2:\n\tmove()", 1, ["if ...:", "on_apple()", "pick()", "else:"],
+				"repeat 2:\n\tmove()\n\tif on_apple():\n\t\tpick()\n\telse:\n\t\t"],
+		["repeat 2:\n\tmove()\n", 2, ["if ...:"], "repeat 2:\n\tmove()\nif is_blocked():\n\t"],
+		["repeat 2:\n  move()", 0, ["pick()"], "repeat 2:\n  pick()\n  move()"],
+	]:
+		await _start(t, case[0])
+		code.edit.set_caret_line(case[1])
+		code.edit.set_caret_column(code.edit.get_line(case[1]).length())
+		for label: String in case[2]:
+			if label == "":
+				code.edit.set_caret_column(code.edit.get_line(case[1]).length() - 1)
+				_key(t, KEY_ENTER)
+			else:
+				_card(label)
+		await t.process_frame
+		t._expect(code.text == case[3], "tabs: %s %s -> %s" % [[case[0]], case[2], [code.text]])
 
 
 func test_marks(t: SceneTree) -> void:

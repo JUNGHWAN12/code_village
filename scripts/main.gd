@@ -259,7 +259,7 @@ func start_run(step: bool, fast: bool = false) -> void:
 		_run_test_command(_typed_command())
 		return
 	screen.code.clear_marks()
-	screen.code.edit.deselect()
+	screen.code.leave_slot()
 	_count_lines()
 	screen.values.clear()
 	if not _replay_pending:  # the replay keeps what the villager said about it
