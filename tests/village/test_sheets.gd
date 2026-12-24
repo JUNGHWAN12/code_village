@@ -759,9 +759,10 @@ func test_intro_pauses_behind_sheets(t: SceneTree) -> void:
 
 
 func test_intro_held_space(t: SceneTree) -> void:
-	# I3: reported route on fresh level 3 — focus off editor, Space to line 2, hold Space to finish intro.
+	# I3: reported route on fresh level 3 — focus off editor via keyboard, Space to line 2, hold Space to finish intro.
 	await _start_intro(t, "i3_space", STEP_3)
-	_click(t, _screen.cards._fold)
+	_screen.cards._fold.grab_focus()
+	await t.process_frame
 	t._expect(not _edit.has_focus() and _screen.request.in_intro(), "i3: focus off editor during intro")
 	_press(t, KEY_SPACE)
 	t._expect(_screen.request.in_intro() and _screen.code.text == "", "i3: first Space moves to line 2")
