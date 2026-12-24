@@ -234,7 +234,8 @@ func _clear_run() -> void:
 
 func _on_code_changed() -> void:
 	_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
-	_run_outcome = ""
+	if screen.code.text != _run_code:
+		_run_outcome = ""
 	_count_lines()
 	_update_first_step()
 

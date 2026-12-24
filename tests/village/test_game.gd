@@ -127,11 +127,13 @@ func _frames(t: SceneTree, count: int) -> void:
 		await t.process_frame
 
 
-func _press(t: SceneTree, key: Key, ctrl: bool = false) -> void:
+func _press(t: SceneTree, key: Key, ctrl: bool = false, shift: bool = false, unicode: int = 0) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key
 	event.physical_keycode = key
 	event.ctrl_pressed = ctrl
+	event.shift_pressed = shift
+	event.unicode = unicode
 	event.pressed = true
 	t.root.push_input(event)
 	event = event.duplicate()
@@ -1437,10 +1439,12 @@ func test_intro_and_first_steps(t: SceneTree) -> void:
 	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
 			"i4: editing after short run prompts Run again -> %s" % cards.note)
 
-	# I4: adding a 5th move and hitting the wall clears the note (error diagnostic guides instead).
+	# I4: adding a 5th move and hitting the wall clears the note (error diagnostic guides instead),
+	# even after the editor's deferred text_changed arrives (N1).
 	_click(t, cards._cards[0].get_global_rect().get_center())
 	_click(t, _main.screen._fast.get_global_rect().get_center())
 	await _until_done(t)
+	await _frames(t, 4)
 	t._expect(cards.note == "" and not _main.screen._run.pulsing, "i4: wall error clears note -> %s" % cards.note)
 
 	# I4: undoing the 5th move back to 4 moves prompts Run with pulse again.
@@ -1488,6 +1492,60 @@ func test_intro_and_first_steps(t: SceneTree) -> void:
 	_main.open_level(STEP_1)
 	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
 			"i4: reopening level 1 with saved non-starter code starts anew -> %s" % cards.note)
+
+	# N1: edit + F7 / F6 queued without a frame in between keep the settled run outcome after text_changed arrives.
+	_main.open_level(STEP_1)
+	_main.screen.code.text = Levels.ALL[STEP_1]["starter"]
+	_main._on_code_changed()
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	await _frames(t, 4)
+	edit.grab_focus()
+	# Typing 'x' + F7 in the same frame -> syntax/name error -> settled note empty, no pulse.
+	_press(t, KEY_X, false, false, 120)
+	_press(t, KEY_F7)
+	await _until_done(t)
+	await _frames(t, 4)
+	t._expect(cards.note == "" and not _main.screen._run.pulsing,
+			"n1: typing x + F7 same frame keeps empty note -> %s" % [cards.note])
+	# Ctrl+Z (back to 2 moves) + F7 in the same frame -> short run -> settled post-run note, no pulse.
+	_press(t, KEY_Z, true)
+	_press(t, KEY_F7)
+	await _until_done(t)
+	await _frames(t, 4)
+	t._expect(cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?" and not _main.screen._run.pulsing,
+			"n1: Ctrl+Z + F7 same frame keeps short-run note -> %s" % [cards.note])
+	# Ctrl+Shift+Z (redo 'x') + F7 in the same frame -> error -> settled note empty, no pulse.
+	_press(t, KEY_Z, true, true)
+	_press(t, KEY_F7)
+	await _until_done(t)
+	await _frames(t, 4)
+	t._expect(cards.note == "" and not _main.screen._run.pulsing,
+			"n1: Ctrl+Shift+Z + F7 same frame keeps empty note -> %s" % [cards.note])
+	# Card + F6 (step mode) in the same frame -> note stays empty during stepping and after [처음으로].
+	_press(t, KEY_Z, true)
+	await _frames(t, 2)
+	_click(t, cards._cards[0].get_global_rect().get_center())
+	_press(t, KEY_F6)
+	await _frames(t, 4)
+	t._expect(_main._running and cards.note == "" and not _main.screen._run.pulsing,
+			"n1: card + F6 same frame stays empty while stepping -> %s" % [cards.note])
+	_click(t, _main.screen._reset.get_global_rect().get_center())
+	await _until_done(t)
+	await _frames(t, 4)
+	t._expect(not _main._running and cards.note == "" and not _main.screen._run.pulsing,
+			"n1: after stopping same-frame step run, note stays empty -> %s" % [cards.note])
+	# Coming back to the same text by hand after a real change (separate frames) prompts Run again.
+	_click(t, _main.screen._fast.get_global_rect().get_center())
+	await _until_done(t)
+	await _frames(t, 2)
+	t._expect(cards.note == "다시 실행하면 출발한 칸부터 시작해요. 한 줄 더 넣어 볼까요?", "n1: 3 moves short run settled")
+	_press(t, KEY_X, false, false, 120)
+	await _frames(t, 2)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing, "n1: real edit clears short outcome")
+	_press(t, KEY_BACKSPACE)
+	await _frames(t, 2)
+	t._expect(cards.note == "이제 [실행]을 눌러요." and _main.screen._run.pulsing,
+			"n1: deleting back to previous text by hand still prompts Run -> %s" % [cards.note])
 
 	# Solving level 1 clears the note; reopening level 1 keeps it empty; level 2 has none.
 	_main.screen.code.text = Levels.ALL[STEP_1]["solution"]
