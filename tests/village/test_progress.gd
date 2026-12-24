@@ -36,8 +36,11 @@ func run(t: SceneTree) -> void:
 		test_short_lock(t)
 		test_long_lock(t)
 		test_long_lock_and_the_old_save(t)
+		test_only_settings_locked(t)
+		test_read_but_not_renamed(t)
 	_wipe(ROOT)
 	t._expect(not DirAccess.dir_exists_absolute(ROOT), "progress: the test folder is gone")
+	t.done()
 
 
 func _folder(name: String) -> String:
@@ -650,6 +653,43 @@ func test_long_lock_and_the_old_save(t: SceneTree) -> void:
 	var lock := FileLock.new(path, 60000)
 	t._expect(_reopen("lockold").old_save().is_empty(), "lock: the old save is not offered while a record cannot be read")
 	lock.free_it(path)
+
+
+## The settings are not the record: nothing to tell the student, and they are written later.
+func test_only_settings_locked(t: SceneTree) -> void:
+	var p := _fresh("settings")
+	p.create_student("민준")
+	var settings := _folder("settings").path_join("settings.cfg")
+	var lock := FileLock.new(settings, 60000)
+	var failed := _failures(p)
+	p.set_setting("fullscreen", true)
+	p.set_last_level(3)
+	t._expect(failed.is_empty(), "lock: settings alone are not reported (%d)" % failed.size())
+	lock.free_it(settings)
+	t._expect(_reopen("settings").setting("fullscreen", false) == false, "lock: not written yet")
+	p.set_last_level(4)
+	t._expect(_reopen("settings").setting("fullscreen", false) == true and _opened("settings").last_level() == 4, "lock: written with the next save")
+
+
+## A program that lets others read the record but not rename it.
+func test_read_but_not_renamed(t: SceneTree) -> void:
+	var p := _fresh("held")
+	p.create_student("민준")
+	p.set_code(0, "one")
+	p.set_code(0, "two")
+	var path := _folder("held").path_join("students/s001.cfg")
+	var record := FileAccess.get_file_as_bytes(path)
+	var backup := FileAccess.get_file_as_bytes(path + ".bak")
+	var lock := FileLock.new(path, 60000, true)
+	var failed := _failures(p)
+	p.set_code(0, "three")
+	t._expect(failed.size() == 1, "lock: a record that cannot be renamed is reported (%d)" % failed.size())
+	t._expect(FileAccess.get_file_as_bytes(path) == record and FileAccess.get_file_as_bytes(path + ".bak") == backup, "lock: the record and its .bak stay")
+	lock.free_it(path)
+	p.set_code(1, "pick()")
+	var saved := _opened("held")
+	t._expect(saved.code(0) == "three" and saved.code(1) == "pick()", "lock: and made up for afterwards")
+	t._expect(FileAccess.get_file_as_bytes(path + ".bak") == record and not FileAccess.file_exists(path + ".old"), "lock: the .bak is the record before")
 
 
 func _opened(name: String) -> Progress:

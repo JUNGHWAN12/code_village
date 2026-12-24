@@ -32,6 +32,7 @@ func run(t: SceneTree) -> void:
 	for name in DirAccess.get_files_at(ROOT):
 		DirAccess.remove_absolute(ROOT.path_join(name))
 	DirAccess.remove_absolute(ROOT)
+	t.done()
 
 
 func _write_later(path: String, now: String, later: String) -> Thread:

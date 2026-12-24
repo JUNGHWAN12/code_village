@@ -30,6 +30,7 @@ func run(t: SceneTree) -> void:
 	test_card_rows(t)
 	test_theme(t)
 	await test_sketch(t)
+	t.done()
 
 
 func _numbers(from: Dictionary) -> Array:

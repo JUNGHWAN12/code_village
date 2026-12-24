@@ -44,6 +44,7 @@ func run(t: SceneTree) -> void:
 	_screen.queue_free()
 	t.root.size = window
 	await t.process_frame
+	t.done()
 
 
 # --- Helpers --------------------------------------------------------------------

@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless checks for the interpreter and level data.
 ## Run: godot --headless --path . --script res://tests/run_tests.gd
 ## Each tests/village/test_<name>.gd has `func run(t: SceneTree) -> void` (may await);
-## add `-- --only=<name>` to run just that one.
+## add `-- --only=<name>` to run just that one. run() ends with `t.done()`, also where it returns early.
 
 ## WorldHost that also records print() output.
 class CaptureHost:
@@ -18,6 +18,8 @@ class CaptureHost:
 
 var _failures: int = 0
 var _checks: int = 0
+var _quiet: bool = false  # test_harness.gd: a failure that is expected
+var _done: bool = false
 
 
 func _init() -> void:
@@ -29,11 +31,10 @@ func _init() -> void:
 
 func _expect(cond: bool, label: String) -> void:
 	_checks += 1
-	if cond:
-		print("  ok   ", label)
-	else:
+	if not cond:
 		_failures += 1
-		print("  FAIL ", label)
+	if not _quiet:
+		print("  ok   " if cond else "  FAIL ", label)
 
 
 func _run_source(level: Dictionary, source: String) -> Dictionary:
@@ -111,7 +112,17 @@ func _run_village(path: String) -> void:
 		_expect(false, "%s loads" % path.get_file())
 		return
 	var test: RefCounted = scr.new()
+	var before := _checks
+	_done = false
 	await test.call("run", self)
+	# A script error ends run() without a FAIL; it also skips done().
+	if not _done or _checks == before:
+		_expect(false, "%s runs to its end" % path.get_file())
+
+
+## The last line of every run() in tests/village/.
+func done() -> void:
+	_done = true
 
 
 func _run_all() -> void:

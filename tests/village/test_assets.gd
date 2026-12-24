@@ -17,6 +17,7 @@ func run(t: SceneTree) -> void:
 	test_flag(t, index)
 	test_no_private_paths(t)
 	test_sprites(t, index)
+	t.done()
 
 
 func _names() -> Array[String]:

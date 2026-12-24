@@ -11,6 +11,7 @@ func run(t: SceneTree) -> void:
 	test_banned_text(t)
 	test_level_data(t)
 	test_export(t)
+	t.done()
 
 
 ## One unit per character makes the widths easy to work out by hand.

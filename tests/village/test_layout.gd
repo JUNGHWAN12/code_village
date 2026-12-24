@@ -26,6 +26,7 @@ func run(t: SceneTree) -> void:
 	test_sizes(t)
 	test_village(t, _all_plans(TALL_AREA), TALL_AREA, "5:4")
 	test_village(t, _all_plans(SHORT_AREA), SHORT_AREA, "long request")
+	t.done()
 
 
 func test_village(t: SceneTree, plans: Array[Dictionary], area: Rect2, screen: String) -> void:

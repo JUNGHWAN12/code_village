@@ -25,6 +25,7 @@ func run(t: SceneTree) -> void:
 	test_letters(t)
 	test_tint(t)
 	await test_villager(t)
+	t.done()
 
 
 func _robot(t: SceneTree) -> RobotView:

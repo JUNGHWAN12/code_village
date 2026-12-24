@@ -9,6 +9,7 @@ func run(t: SceneTree) -> void:
 	test_levels(t)
 	test_measure(t)
 	test_no_sheet(t)
+	t.done()
 
 
 func test_levels(t: SceneTree) -> void:

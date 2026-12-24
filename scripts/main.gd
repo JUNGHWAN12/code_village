@@ -206,6 +206,8 @@ func _autosave() -> void:
 	_save_at = 0
 	if saves and not TEST_COMMANDS.keys().any(func(command: String) -> bool: return command.begins_with(typed)):
 		_save_code()
+		if progress.has_unsaved():  # try again in a while, also when nothing more is typed
+			_save_at = Time.get_ticks_msec() + int(AUTOSAVE_SECONDS * 1000.0)
 
 
 func _typed_command() -> String:
@@ -554,6 +556,11 @@ func input_line(prompt: String) -> Variant:
 		if not _fast:
 			await _pause(maxf(0.4, _step_time() * 2.5))
 	return answer
+
+
+## The interpreter writes the text for show_step() only when this is true.
+func wants_steps() -> bool:
+	return _step_mode
 
 
 ## Every condition check and assignment. `value` is the bool result of a condition, or null for an

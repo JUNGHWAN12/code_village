@@ -117,7 +117,8 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
   without saving and says so. `tests/file_lock.gd` locks a file for a test.
 - Code is saved with every run, on closing, when the window loses the focus and 3 s after the last letter (`_autosave`).
 - Fill the editor with `start_edit(i)`, save with `set_code(i, text)`. `save_failed` means that a write did not reach
-  the disk; the game goes on and says so once in the log.
+  the disk; the game goes on and says so once in the log, and the autosave tries again 3 s later. It is about the
+  student's record only: `settings.cfg` is silently written with a later save.
 - Tests and scripts that drive the game use a folder of their own (`user://test_*/`) and delete it at the end.
 
 ## Assets
@@ -130,8 +131,9 @@ It is built in four stages. Now: stage 1, a review build with levels 3, 6 and 24
 ## Commands
 `godot` stands for the console program of Godot 4.7.2: `<folder of Godot>/Godot_v4.7.2-stable_win64_console.exe`
 - Tests (interpreter + every level's solution): `godot --headless --path . --script res://tests/run_tests.gd`
-  Only one file of `tests/village/`: add `-- --only=game` for `test_game.gd`. A script error ends a test file without
-  a FAIL, so look for `SCRIPT ERROR` in the output too. All checks pass without any extra files.
+  Only one file of `tests/village/`: add `-- --only=game` for `test_game.gd`. Its `run()` ends with `t.done()`: a file
+  that stops before that, or checks nothing, fails. A script error in a function it calls only ends that function,
+  so look for `SCRIPT ERROR` in the output too. All checks pass without any extra files.
   The "More Python" section's expected outputs come from real Python: add cases to `tests/gen_python_cases.py`,
   run `python tests/gen_python_cases.py out.gd` and paste the lines into `_run_python_more()`.
 - Re-import after adding assets or `class_name` scripts: `godot --headless --path . --import`

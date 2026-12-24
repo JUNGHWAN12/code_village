@@ -59,6 +59,8 @@ func run(t: SceneTree) -> void:
 	await test_long_code_runs_fast(t)
 	await test_selection_goes_away(t)
 	await test_focus_after_a_click(t)
+	await test_saved_again(t)
+	await test_loops_on_the_screen(t)
 	await _close()
 	test_dev_flags(t)
 	t._expect(_real_saves() == real, "game: the players' files are as before")
@@ -68,6 +70,7 @@ func run(t: SceneTree) -> void:
 	t.root.min_size = smallest
 	t.root.title = title
 	await t.process_frame
+	t.done()
 
 
 # --- Helpers --------------------------------------------------------------------
@@ -743,6 +746,38 @@ func test_saved_while_typing(t: SceneTree) -> void:
 
 
 ## Counting the lines of a long program takes many milliseconds, so not with every command.
+## A save that failed while nobody types is tried again by itself.
+func test_saved_again(t: SceneTree) -> void:
+	await _start(t, "again")
+	await _open(t, STEP_3, "")
+	var path: String = ROOT.path_join("again/students/%s.cfg.tmp" % _main.progress.student_id())
+	DirAccess.make_dir_recursive_absolute(path.path_join("x"))
+	var count := [0]
+	_main.progress.save_failed.connect(func() -> void: count[0] += 1)
+	_main.screen.code.edit.insert_text_at_caret("move()")
+	await t.create_timer(_main.AUTOSAVE_SECONDS * 2.0 + 1.0).timeout
+	t._expect(count[0] >= 2 and _log().count(NOT_SAVED) == 1, "game: tried %d times, one message" % count[0])
+	DirAccess.remove_absolute(path.path_join("x"))
+	DirAccess.remove_absolute(path)
+	await t.create_timer(_main.AUTOSAVE_SECONDS + 0.5).timeout
+	t._expect(_saved("again", STEP_3) == "move()", "game: saved without another letter")
+
+
+func test_loops_on_the_screen(t: SceneTree) -> void:
+	await _start(t, "loops")
+	await _open(t, STEP_3, "a = []\nrepeat 2000:\n    a = [a]")
+	var begin := Time.get_ticks_msec()
+	await _main.start_run(false)
+	var took := Time.get_ticks_msec() - begin
+	t._expect(not _main.wants_steps() and took < 1000, "game: 2000 lists inside each other in %d ms" % took)
+	for fast: bool in [false, true]:
+		await _open(t, STEP_24, "a = []\na.append(a)\nsay(a)\nx = a == a\nreport(a)")
+		await _main.start_run(false, fast)
+		await _until_done(t)
+		var said := _log()
+		t._expect(said.contains("[[...]]") and said.contains("보고가 틀렸어요"), "game: a list in itself, fast %s -> %s" % [fast, said])
+
+
 func test_long_code_runs_fast(t: SceneTree) -> void:
 	await _start(t, "long")
 	await _open(t, STEP_3, "repeat 500:\n    turn_left()\n" + "x = 'abcdefghijklmnopqrstuvwxyz'\n".repeat(3000))

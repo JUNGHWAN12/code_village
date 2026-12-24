@@ -13,8 +13,9 @@ extends RefCounted
 ## unfinished write or else the .bak takes its place.
 ## While nobody is open, changes stay in memory and are dropped when a student opens.
 
-## A write did not reach the disk. The change stays in memory and every later write tries it again, up to
-## the one made when another student opens. If that fails too, the change is lost.
+## A student's record did not reach the disk. The change stays in memory and every later write tries it
+## again, up to the one made when another student opens. If that fails too, the change is lost.
+## settings.cfg is only tried again: nothing of the student's work is in it.
 signal save_failed
 
 const MAX_NAME: int = 12
@@ -234,6 +235,11 @@ func set_code(i: int, text: String) -> void:
 
 func last_level() -> int:
 	return clampi(int(_data.get_value("meta", "last_level", 0)), 0, Levels.ALL.size() - 1)
+
+
+## Changes of the open student are still waiting for the disk.
+func has_unsaved() -> bool:
+	return not _read_only and _id != "" and not _changed.is_empty()
 
 
 func set_last_level(i: int) -> void:
@@ -472,6 +478,8 @@ func _close() -> void:
 ## Writes what changed since the last write. Returns false when changes are still waiting. The file is
 ## read again first, since another game window may have the same student open.
 func _save() -> bool:
+	if not _settings_changed.is_empty():
+		_save_settings()
 	if _read_only or _id == "" or _changed.is_empty():
 		return true
 	var place := STUDENTS
@@ -526,15 +534,12 @@ func _save_settings() -> void:
 		_set_aside(path)
 		disk.clear()
 	if err != OK and FileAccess.file_exists(path):
-		save_failed.emit()
 		return
 	for key: String in _settings_changed:
 		disk.set_value("pc", key, _settings.get_value("pc", key))
 	if _write(disk, path):
 		_settings = disk
 		_settings_changed.clear()
-	else:
-		save_failed.emit()
 
 
 ## Moves a student's file between students/ and removed/, never over another file. The backup follows; if
@@ -582,12 +587,24 @@ static func _write(data: ConfigFile, path: String, backup: bool = false) -> bool
 	var whole := data.save(tmp) == OK and _text_in(tmp) == data.encode_to_text()
 	var ready := whole
 	if whole and backup and FileAccess.file_exists(path):
-		ready = _rename(path, path + ".bak")
+		ready = _back_up(path)
 	if ready and _rename(tmp, path):
 		return true
 	# After a failed swap the .tmp may be the only copy left.
 	if FileAccess.file_exists(tmp) and (not whole or FileAccess.file_exists(path)):
 		DirAccess.remove_absolute(tmp)
+	return false
+
+
+## Renames the record to .bak. A rename removes what is in its way first, so a record that another
+## program does not let go of would cost the .bak: it moves to a free name before the old .bak is touched.
+static func _back_up(path: String) -> bool:
+	var old := path + ".old"
+	if not _rename(path, old):
+		return false
+	if _rename(old, path + ".bak"):
+		return true
+	_rename(old, path)
 	return false
 
 

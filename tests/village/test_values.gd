@@ -58,6 +58,9 @@ func run(t: SceneTree) -> void:
 	await test_inside_functions(t)
 	await test_inside_methods(t)
 	await test_fast(t)
+	await test_holds_itself(t)
+	await test_deep_assignments(t)
+	t.done()
 
 
 ## Runs `source` on the first level. The values at the last move() are in "seen", those after the run in "after".
@@ -266,3 +269,76 @@ func test_fast(t: SceneTree) -> void:
 	var whole := func() -> void: result[0] = await interp.run(program, WorldHost.new(world))
 	ms = await _best_ms(whole, 3)
 	t._expect(result[0].get("ok", false) and ms < 500.0, "values: 50 big assignments run in %.0f ms (< 500)" % ms)
+
+
+## Keeps the arguments of the last say() and report().
+class CommandHost extends WorldHost:
+	var args_of: Dictionary = {}
+	var out: PackedStringArray = []
+
+	func run_command(name: String, line: int, robot: int = 0, args: Array = []) -> String:
+		args_of[name] = args
+		return super(name, line, robot, args)
+
+	func print_line(text: String) -> void:
+		out.append(text)
+
+
+## Records what show_step() is told; asks for the text only when "stepping".
+class StepHost extends WorldHost:
+	var stepping := false
+	var texts: PackedStringArray = []
+	var values: Array = []
+
+	func wants_steps() -> bool:
+		return stepping
+
+	func show_step(_line: int, text: String, value: Variant) -> void:
+		texts.append(text)
+		values.append(value)
+		stepping = true  # switched on in the middle of a run
+
+
+## Runs `source` on level number `number` with `host_class`. {"ok", "message", "host", "ms"}.
+func _run_on(number: int, source: String, host_class: GDScript) -> Dictionary:
+	var world := GridWorld.new()
+	world.load_level(Levels.for_map(Levels.ALL[Levels.order()[number - 1]], 0))
+	var host: WorldHost = host_class.new(world)
+	var interp := CodeInterpreter.new()
+	var parsed := interp.parse(source)
+	if not parsed["ok"]:
+		return {"ok": false, "message": parsed["message"], "host": host, "ms": 0}
+	var from := Time.get_ticks_msec()
+	var result: Dictionary = await interp.run(parsed["program"], host, 1)
+	return {"ok": result["ok"], "message": String(result.get("message", "")), "host": host, "ms": Time.get_ticks_msec() - from}
+
+
+func test_holds_itself(t: SceneTree) -> void:
+	var loop := "a = []\na.append(a)\n"
+	var r := await _run_on(24, loop + "say(a)\nprint(a == a, a != a, a in a, a < a)", CommandHost)
+	t._expect(r["ok"] and r["ms"] < 1000 and r["host"].args_of["say"] == ["[[...]]"], "values: say() of a list in itself %s %s" % [r["host"].args_of, r["message"]])
+	t._expect("|".join(r["host"].out) == "True False True False", "values: it equals itself -> %s" % [r["host"].out])
+	r = await _run_on(24, loop + "report(a)", CommandHost)
+	t._expect(not r["ok"] and r["ms"] < 1000 and r["message"].contains("보고한 값: [[...]]"), "values: report() of a list in itself -> %s" % r["message"])
+	for value in ["(a, {'z': a})", "{1: a}", "{a == 1}"]:
+		r = await _run_on(24, loop + "report(%s)" % value, CommandHost)
+		t._expect(not r["ok"] and r["message"].contains("보고가 틀렸어요"), "values: report(%s) -> %s" % [value, r["message"]])
+	r = await _run_on(24, "a = []\nrepeat 2000:\n    a = [a]\nreport(a)", CommandHost)
+	t._expect(not r["ok"] and r["message"].contains("보고가 틀렸어요"), "values: report() of 2000 lists -> %s" % r["message"].left(80))
+	var two := loop + "b = []\nb.append(b)\n"
+	r = await _run_on(24, two + "print(a == b, a != b, b in [a])", CommandHost)
+	t._expect(r["ok"] and r["ms"] < 1000 and "|".join(r["host"].out) == "False True False", "values: two lists in themselves %s %s" % [r["host"].out, r["message"]])
+	r = await _run_on(24, two + "print(a < b)", CommandHost)
+	t._expect(not r["ok"] and r["ms"] < 2000 and r["message"].contains("너무 깊게"), "values: and which is bigger -> %s (%d ms)" % [r["message"], r["ms"]])
+	await t._expect_print("a = []\nb = []\nrepeat 1500:\n    a = [a]\n    b = [b]\nprint(a == b, a == [b])", "True False", "values: 1500 lists inside each other are compared")
+	await t._expect_print("print([1, [2, 3]] < [1, [2, 4]], (1, (2,)) > (1, (2, 0)), {'a': [1]} == {'a': [1.0]}, [[1]] == [[2]])", "True False True False", "values: nested lists compare as before")
+
+
+func test_deep_assignments(t: SceneTree) -> void:
+	var source := "a = []\nrepeat 2000:\n    a = [a]"
+	var r := await _run_on(1, source, WorldHost)
+	t._expect(r["ok"] and r["ms"] < 1000, "values: 2000 lists inside each other, %d ms %s" % [r["ms"], r["message"]])
+	r = await _run_on(1, "x = 1\nif x == 1:\n    x = 2\nif x == 1:\n    x = 3\nx = 4", StepHost)
+	var host: StepHost = r["host"]
+	t._expect(host.texts == PackedStringArray(["", "x == 1", "x = 2", "x == 1", "x = 4"]) and host.values == [null, true, null, false, null],
+			"values: text only when steps are wanted %s %s" % [host.texts, host.values])

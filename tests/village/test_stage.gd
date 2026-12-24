@@ -29,6 +29,7 @@ func run(t: SceneTree) -> void:
 	stage.queue_free()
 	t.root.size = window
 	await t.process_frame
+	t.done()
 
 
 ## Opens a level by the number players see, with map 1, 2, ...

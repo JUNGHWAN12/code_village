@@ -26,6 +26,8 @@ extends RefCounted
 ##   robot_count() -> int
 ##   show_step(line: int, text: String, value) -> void  (may await; step mode. value is the
 ##                                                      bool result for conditions, else null)
+##   wants_steps() -> bool                              (optional; asked at every step. Without it, or when
+##                                                      false, `text` is empty: writing values takes time)
 ##   print_line(text: String) -> void                  (one finished line; print(end="") is buffered here)
 ##   highlight_line(line: int) -> void
 ##   is_stop_requested() -> bool
@@ -128,6 +130,8 @@ const MAX_DEPTH: int = 30
 const MAX_LIST: int = 10000
 const MAX_NESTING: int = 2000  # lists inside each other that _write() follows; Python gives up somewhere too
 const RANKED_ENTRIES: int = 1000  # Counter entries one short_repr() call may put in order
+const MAX_HOST_DEPTH: int = 50  # containers inside each other handed to the host
+const MAX_ORDER_DEPTH: int = 500  # containers inside each other that < and > look into
 const BOX_KINDS: PackedStringArray = ["tuple", "dict", "set", "deque"]  # values that hold other values, besides lists
 ## Values visible_values() leaves out: names of code, not something the robot remembers.
 const CODE_KINDS: PackedStringArray = [
@@ -1977,13 +1981,16 @@ func _exec(node: Dictionary) -> int:
 				await _store(extra, v)
 				if not _err.is_empty():
 					return Flow.ERROR
-			var target: Dictionary = node["target"]
-			var shown := "값"
-			if target["type"] == "name":
-				shown = target["name"]
-			elif target["type"] == "tuple":
-				shown = ", ".join(PackedStringArray(target["items"].map(func(t: Dictionary) -> String: return t.get("name", "값"))))
-			await _host.show_step(_line, "%s = %s" % [shown, short_repr(v)], null)
+			var text := ""
+			if _wants_steps():
+				var target: Dictionary = node["target"]
+				var shown := "값"
+				if target["type"] == "name":
+					shown = target["name"]
+				elif target["type"] == "tuple":
+					shown = ", ".join(PackedStringArray(target["items"].map(func(t: Dictionary) -> String: return t.get("name", "값"))))
+				text = "%s = %s" % [shown, short_repr(v)]
+			await _host.show_step(_line, text, null)
 			if _host.is_stop_requested():
 				_stop()
 		"if":
@@ -2226,13 +2233,17 @@ func _del_var(name: String) -> void:
 		_raise("아직 만들지 않은 변수예요: '%s'" % name, "NameError")
 
 
+func _wants_steps() -> bool:
+	return _host.has_method("wants_steps") and _host.wants_steps()
+
+
 ## Evaluates an if/while condition and lets the host show it (step mode).
 func _cond(node: Dictionary) -> bool:
 	var v = await _eval(node["cond"])
 	if not _err.is_empty():
 		return false
 	var b := _truthy(v)
-	await _host.show_step(_line, String(node["text"]), b)
+	await _host.show_step(_line, String(node["text"]) if _wants_steps() else "", b)
 	if _host.is_stop_requested():
 		_stop()
 	return b
@@ -3319,9 +3330,8 @@ func _robot_call(name: String, index: int, args: Array) -> Variant:
 	if not _need_args(name, args, need):
 		return null
 	if name in COMMANDS:
-		var host_args: Array = args.map(func(a: Variant) -> Variant: return _to_host(a))
-		if name == "say":
-			host_args = [_str(args[0])]  # say(100.0) says "100.0", like print
+		# say(100.0) says "100.0", like print
+		var host_args: Array = [_str(args[0])] if name == "say" else args.map(func(a: Variant) -> Variant: return _to_host(a))
 		var message: String = await _host.run_command(name, _line, index, host_args)
 		if _host.is_stop_requested():
 			_stop()
@@ -3346,20 +3356,25 @@ func _from_host(v: Variant) -> Variant:
 	return v
 
 
-## Language values -> plain values for the host: tuples become Arrays, dicts plain Dictionaries.
-func _to_host(v: Variant) -> Variant:
-	if _is_kind(v, "tuple") or _is_kind(v, "deque"):
-		return (v["items"] as Array).map(func(x: Variant) -> Variant: return _to_host(x))
-	if _is_kind(v, "set"):
-		return (v["data"] as Dictionary).values().map(func(x: Variant) -> Variant: return _to_host(x))
+## Language values -> plain values for the host: tuples become Arrays, dicts plain Dictionaries. A value
+## inside itself, or too deep inside others, becomes the text "[...]" (the host's code calls itself too).
+## `open` holds the values being converted.
+func _to_host(v: Variant, open: Array = []) -> Variant:
+	if not _is_box(v):
+		return v
+	if open.size() >= MAX_HOST_DEPTH or open.any(func(o: Variant) -> bool: return is_same(o, v)):
+		return _loop_text(v)
+	open.append(v)
+	var out: Variant
 	if _is_kind(v, "dict"):
-		var out := {}
+		out = {}
 		for pair in v["data"].values():
-			out[_to_host(pair[0])] = _to_host(pair[1])
-		return out
-	if v is Array:
-		return (v as Array).map(func(x: Variant) -> Variant: return _to_host(x))
-	return v
+			out[_to_host(pair[0], open)] = _to_host(pair[1], open)
+	else:
+		var items: Array = v if v is Array else (v["data"].values() if v["kind"] == "set" else v["items"])
+		out = items.map(func(x: Variant) -> Variant: return _to_host(x, open))
+	open.pop_back()
+	return out
 
 
 static func _find_method(cls: Variant, name: String) -> Dictionary:
@@ -5092,48 +5107,72 @@ func _repeat_seq(seq: Variant, times: int) -> Variant:
 	return out
 
 
+## ==, without calling itself: a value can be deep inside others, or inside itself. Two different ones
+## that hold themselves never end, so MAX_NESTING containers down the answer is False.
 static func _eq(a: Variant, b: Variant) -> bool:
-	if _is_num(a) and _is_num(b):
-		return _num(a) == _num(b)
-	if typeof(a) != typeof(b):
-		return false
-	if a is Dictionary:
-		var ka = a.get("kind")
-		if ka != b.get("kind"):
-			return false
-		match ka:
-			"robot":
-				return a["index"] == b["index"]
-			"builtin":
-				return a["name"] == b["name"]
-			"modfn":
-				return a["mod"] == b["mod"] and a["name"] == b["name"]
-			"tuple", "deque":
-				return _eq(a["items"], b["items"])
-			"set":
-				var sa: Dictionary = a["data"]
-				var sb: Dictionary = b["data"]
-				return sa.size() == sb.size() and sa.keys().all(func(k: String) -> bool: return sb.has(k))
-			"dict":
-				var da: Dictionary = a["data"]
-				var db: Dictionary = b["data"]
-				if da.size() != db.size():
-					return false
-				for k in da:
-					if not db.has(k) or not _eq(da[k][1], db[k][1]):
-						return false
-				return true
-		return is_same(a, b)
-	if a is Array:
-		var la: Array = a
-		var lb: Array = b
-		if la.size() != lb.size():
-			return false
-		for i in la.size():
-			if not _eq(la[i], lb[i]):
+	var open: Array = []  # [items of a, items of b, next index] of the containers being compared
+	while true:
+		var inner: Array = []  # [items of a, items of b] to go into
+		if _is_num(a) and _is_num(b):
+			if _num(a) != _num(b):
 				return false
-		return true
-	return a == b
+		elif typeof(a) != typeof(b):
+			return false
+		elif (a is Array or a is Dictionary) and is_same(a, b):
+			pass  # like Python, which does not look into an object to find it equal to itself
+		elif a is Array:
+			inner = [a, b]
+		elif a is Dictionary:
+			var ka = a.get("kind")
+			if ka != b.get("kind"):
+				return false
+			match ka:
+				"robot":
+					if a["index"] != b["index"]:
+						return false
+				"builtin":
+					if a["name"] != b["name"]:
+						return false
+				"modfn":
+					if a["mod"] != b["mod"] or a["name"] != b["name"]:
+						return false
+				"tuple", "deque":
+					inner = [a["items"], b["items"]]
+				"set":
+					var sa: Dictionary = a["data"]
+					var sb: Dictionary = b["data"]
+					if sa.size() != sb.size() or not sa.keys().all(func(k: String) -> bool: return sb.has(k)):
+						return false
+				"dict":
+					var da: Dictionary = a["data"]
+					var db: Dictionary = b["data"]
+					if da.size() != db.size():
+						return false
+					var xs: Array = []
+					var ys: Array = []
+					for k in da:
+						if not db.has(k):
+							return false
+						xs.append(da[k][1])
+						ys.append(db[k][1])
+					inner = [xs, ys]
+				_:
+					return false  # any other object equals only itself
+		elif a != b:
+			return false
+		if not inner.is_empty():
+			if inner[0].size() != inner[1].size() or open.size() >= MAX_NESTING:
+				return false
+			open.append([inner[0], inner[1], 0])
+		while not open.is_empty() and open.back()[2] >= open.back()[0].size():
+			open.pop_back()
+		if open.is_empty():
+			break
+		var top: Array = open.back()
+		a = top[0][top[2]]
+		b = top[1][top[2]]
+		top[2] += 1
+	return true
 
 
 func _compare(op: String, a: Variant, b: Variant) -> bool:
@@ -5164,38 +5203,51 @@ func _compare(op: String, a: Variant, b: Variant) -> bool:
 				_raise("'in' 뒤에는 목록, 튜플, 글자, 딕셔너리가 와야 해요.")
 				return false
 			return found if op == "in" else not found
-	if _is_kind(a, "set") and _is_kind(b, "set"):
-		var da: Dictionary = a["data"]
-		var db: Dictionary = b["data"]
-		var sub := da.keys().all(func(k: String) -> bool: return db.has(k))
-		var sup := db.keys().all(func(k: String) -> bool: return da.has(k))
-		match op:
-			"<=":
-				return sub
-			"<":
-				return sub and da.size() < db.size()
-			">=":
-				return sup
-			">":
-				return sup and da.size() > db.size()
-	# Lists and tuples compare item by item, like Python: (1, 5) < (2, 0).
-	var a_seq = a if a is Array else (a["items"] if _is_kind(a, "tuple") else null)
-	var b_seq = b if b is Array else (b["items"] if _is_kind(b, "tuple") else null)
-	if a_seq != null and b_seq != null and (a is Array) == (b is Array):
+	# Lists and tuples compare item by item, like Python: (1, 5) < (2, 0). The first items that differ
+	# decide, and they may be lists again.
+	var depth := 0
+	while true:
+		if _is_kind(a, "set") and _is_kind(b, "set"):
+			var da: Dictionary = a["data"]
+			var db: Dictionary = b["data"]
+			var sub := da.keys().all(func(k: String) -> bool: return db.has(k))
+			var sup := db.keys().all(func(k: String) -> bool: return da.has(k))
+			match op:
+				"<=":
+					return sub
+				"<":
+					return sub and da.size() < db.size()
+				">=":
+					return sup
+				">":
+					return sup and da.size() > db.size()
+		var a_seq = a if a is Array else (a["items"] if _is_kind(a, "tuple") else null)
+		var b_seq = b if b is Array else (b["items"] if _is_kind(b, "tuple") else null)
+		if a_seq == null or b_seq == null or (a is Array) != (b is Array):
+			break
+		var differ := -1
 		for i in mini(a_seq.size(), b_seq.size()):
 			if not _eq(a_seq[i], b_seq[i]):
-				return _compare(op, a_seq[i], b_seq[i])
-		var la: int = a_seq.size()
-		var lb: int = b_seq.size()
-		match op:
-			"<":
-				return la < lb
-			">":
-				return la > lb
-			"<=":
-				return la <= lb
-			">=":
-				return la >= lb
+				differ = i
+				break
+		if differ < 0:
+			var la: int = a_seq.size()
+			var lb: int = b_seq.size()
+			match op:
+				"<":
+					return la < lb
+				">":
+					return la > lb
+				"<=":
+					return la <= lb
+				">=":
+					return la >= lb
+		depth += 1
+		if depth > MAX_ORDER_DEPTH:
+			_raise("목록이 너무 깊게 겹쳐 있어서 크기를 비교할 수 없어요.")
+			return false
+		a = a_seq[differ]
+		b = b_seq[differ]
 	var ok := (_is_num(a) and _is_num(b)) or (a is String and b is String)
 	if not ok:
 		_raise("%s 와 %s 는 '%s' 로 비교할 수 없어요." % [_type_name(a), _type_name(b), op])
