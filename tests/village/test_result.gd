@@ -87,8 +87,8 @@ func test_next_in(t: SceneTree) -> void:
 			"next: follows display number order regardless of list order")
 	t._expect(ResultCard.next_in(-1, stage2) == -1 and ResultCard.next_in(999, stage2) == -1, "next: unknown index -> -1")
 	var now: Array = load("res://scripts/main.gd").REVIEW_LEVELS
-	t._expect(ResultCard.next_in(2, now) == 5 and ResultCard.next_in(5, now) == 23 and ResultCard.next_in(23, now) == -1,
-			"next: current review list (3 -> 6 -> 24 -> none)")
+	t._expect(ResultCard.next_in(2, now) == 3 and ResultCard.next_in(7, now) == 23 and ResultCard.next_in(23, now) == -1,
+			"next: the list of the review build (3 -> 4, 8 -> 24 -> none)")
 
 
 func test_star_rows_and_words(t: SceneTree) -> void:

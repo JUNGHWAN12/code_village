@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless checks for the interpreter and level data.
 ## Run: godot --headless --path . --script res://tests/run_tests.gd
 ## Each tests/village/test_<name>.gd has `func run(t: SceneTree) -> void` (may await);
-## add `-- --only=<name>` to run just that one. run() ends with `t.done()`, also where it returns early.
+## add `-- --only=<name>` to run just that one, `--only=rules` for all the rest. run() ends with `t.done()`, also where it returns early.
 
 ## WorldHost that also records print() output.
 class CaptureHost:
@@ -126,8 +126,9 @@ func done() -> void:
 
 
 func _run_all() -> void:
+	var rules_only := "--only=rules" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--only="):
+		if arg.begins_with("--only=") and not rules_only:
 			await _run_village("res://tests/village/test_%s.gd" % arg.trim_prefix("--only="))
 			return
 
@@ -585,6 +586,8 @@ except Oops:
 	bw.move(0)
 	_expect(bw.is_blocked(0), "a robot blocks another robot")
 	await _run_python_more()
+	if rules_only:
+		return
 
 	for path in _scripts("res://tests/village"):
 		await _run_village(path)

@@ -5,6 +5,7 @@ const ROOT := "user://test_game"
 const FileLock := preload("res://tests/file_lock.gd")
 const STEP_1 := 0  # levels 1, 3, 6 and 24 as indexes
 const STEP_3 := 2
+const STEP_4 := 3
 const STEP_6 := 5
 const STEP_24 := 23
 const FIRST_MAP_ONLY := "move()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\npick()\nmove()\nmove()\npick()\nmove()\n"
@@ -1038,10 +1039,10 @@ func test_result_card(t: SceneTree) -> void:
 	t._expect(not card.visible and _main._list.visible, "result: [지도] opens level list")
 	_main._list.close()
 
-	# [▶ 다음 레벨] opens level 6 (next in REVIEW_LEVELS).
+	# [▶ 다음 레벨] opens the next one in REVIEW_LEVELS.
 	await _main.start_run(false, true)
 	card.press_next()
-	t._expect(not card.visible and _main._level_index == STEP_6, "result: [▶ 다음 레벨] opens level 6")
+	t._expect(not card.visible and _main._level_index == STEP_4, "result: [▶ 다음 레벨] opens the next level")
 
 	# Hidden map failure never opens the result card.
 	await _open(t, STEP_6, FIRST_MAP_ONLY)
@@ -1141,14 +1142,14 @@ func test_result_card_held_enter(t: SceneTree) -> void:
 	t.root.push_input(echo)
 	t._expect(_main._level_index == STEP_3 and _main.screen.result.visible, "result: held Enter never jumps to next level")
 
-	# Releasing and pressing Enter fresh after 0.6 s advances to level 6.
+	# Releasing and pressing Enter fresh after 0.6 s advances to the next level.
 	var up := InputEventKey.new()
 	up.keycode = KEY_ENTER
 	up.physical_keycode = KEY_ENTER
 	up.pressed = false
 	t.root.push_input(up)
 	_press(t, KEY_ENTER)
-	t._expect(_main._level_index == STEP_6 and not _main.screen.result.visible, "result: fresh Enter after release advances to level 6")
+	t._expect(_main._level_index == STEP_4 and not _main.screen.result.visible, "result: fresh Enter after release advances to the next level")
 
 
 func test_result_card_focus_and_hotkeys(t: SceneTree) -> void:
@@ -1173,7 +1174,7 @@ func test_result_card_focus_and_hotkeys(t: SceneTree) -> void:
 
 	await _main.start_run(false, true)
 	card.press_next()
-	t._expect(_main._level_index == STEP_6 and edit.has_focus(), "result: [▶ 다음 레벨] focuses code editor")
+	t._expect(_main._level_index == STEP_4 and edit.has_focus(), "result: [▶ 다음 레벨] focuses code editor")
 
 	# Finding 6: left half closes card without resetting board and reaches target; request/values keep card open.
 	await _open(t, STEP_24, Levels.ALL[STEP_24]["solution"])

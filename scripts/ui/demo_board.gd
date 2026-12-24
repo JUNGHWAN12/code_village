@@ -213,7 +213,7 @@ func _draw() -> void:
 	for at: Vector2i in _world.goals:
 		var foot := _point(at)
 		if at in _world.robots:
-			foot += Stage.ASIDE * Vector2(1.0, StageLayout.TILT) * cell
+			foot += StageLayout.FLAG_ASIDE * Vector2(1.0, StageLayout.TILT) * cell
 		draw_texture_rect(Sprites.kept("flag"), Sprites.rect("flag", foot, cell), false)
 	for at: Vector2i in _world.apples:
 		var item: String = _world.apples[at]
